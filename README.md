@@ -4,7 +4,7 @@
 
 In-process **network simulation** (not a multi-host deployment): each gateway node keeps isolated state and exchanges counters with fanout push gossip. Useful mental model for edge rate limiting **without** a shared counter store.
 
-> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Pan/zoom diagrams:** [docs/architecture-viewer.html](./docs/architecture-viewer.html) · Bench: [docs/bench.md](./docs/bench.md) · Glossary: [CONTEXT.md](./CONTEXT.md)
+> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Pan/zoom diagrams:** [docs/architecture-viewer.html](./docs/architecture-viewer.html) · **Live sim (Three/GSAP):** [docs/sim.html](./docs/sim.html) · Bench: [docs/bench.md](./docs/bench.md) · Glossary: [CONTEXT.md](./CONTEXT.md)
 >
 > Do not treat this as production rate limiting.
 
@@ -42,6 +42,12 @@ npm run verify   # tests + demo; must be green before resume claims
 npm test         # vitest kill-gates only
 npm run demo     # mesh vs partition overshoot table
 npm run bench    # in-process ops/s + heap snapshot → docs/bench.md
+```
+
+Open the visual mesh sim in a browser:
+
+```bash
+open docs/sim.html   # or: python -m http.server -d . 5173  →  http://localhost:5173/docs/sim.html
 ```
 
 Benchmarks measure **single-process simulation cost** only — not multi-host latency, production QPS, or Redis.
