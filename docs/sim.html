@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>gossip-limit — live mesh simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void: #12151c;
+      --panel: #1a1f2b;
+      --panel-2: #222836;
+      --chalk: #e6eaf2;
+      --mute: #8b93a7;
+      --line: #2a3142;
+      --gossip: #7c9cff;
+      --allow: #f0b429;
+      --deny: #e85d4c;
+      --isolate: #c45c99;
+      --teal: #3d9a8b;
+      --ok: #6bcf8e;
+      --danger: #e85d4c;
+      --font-display: "Syne", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--void); color: var(--chalk); }
+    body {
+      font-family: var(--font-mono);
+      overflow: hidden;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+    #stage canvas { display: block; width: 100%; height: 100%; }
+
+    /* subtle vignette + scan feel without full cyber cliché */
+    .veil {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background:
+        radial-gradient(ellipse 70% 55% at 55% 45%, transparent 30%, rgba(18, 21, 28, 0.55) 100%),
+        linear-gradient(180deg, rgba(18, 21, 28, 0.35) 0%, transparent 12%, transparent 88%, rgba(18, 21, 28, 0.5) 100%);
+    }
+
+    .hud {
+      position: fixed;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .hud > * { pointer-events: auto; }
+
+    header.hud {
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .brand h1 {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+    .brand h1 span {
+      color: var(--gossip);
+      font-weight: 700;
+    }
+    .brand p {
+      color: var(--mute);
+      margin-top: 0.35rem;
+      max-width: 36ch;
+      font-size: 11px;
+    }
+    .eyebrow {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 0.35rem;
+      font-weight: 500;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      justify-content: flex-end;
+    }
+    .badge {
+      border: 1px solid var(--line);
+      background: rgba(26, 31, 43, 0.82);
+      backdrop-filter: blur(8px);
+      padding: 0.35rem 0.55rem;
+      border-radius: 2px;
+      color: var(--mute);
+      font-size: 10px;
+    }
+    .badge strong { color: var(--chalk); font-weight: 600; }
+
+    aside.rail {
+      top: 7.5rem;
+      left: 1.5rem;
+      width: min(300px, calc(100vw - 2rem));
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-height: calc(100vh - 10rem);
+      overflow: auto;
+      padding-bottom: 1rem;
+    }
+
+    .card {
+      background: rgba(26, 31, 43, 0.88);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      backdrop-filter: blur(10px);
+      padding: 0.85rem 0.95rem;
+    }
+    .card h2 {
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.55rem;
+    }
+
+    .formula {
+      font-size: 11px;
+      color: var(--mute);
+      border-left: 2px solid var(--gossip);
+      padding-left: 0.65rem;
+      margin: 0.4rem 0 0.75rem;
+    }
+    .formula code {
+      color: var(--chalk);
+      font-family: var(--font-mono);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+    }
+    button {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--chalk);
+      padding: 0.55rem 0.5rem;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.12s;
+    }
+    button:hover {
+      border-color: var(--gossip);
+      background: #2a3348;
+    }
+    button:active { transform: translateY(1px); }
+    button:focus-visible {
+      outline: 2px solid var(--gossip);
+      outline-offset: 2px;
+    }
+    button.primary {
+      grid-column: 1 / -1;
+      background: linear-gradient(180deg, #3a4a78 0%, #2c3a62 100%);
+      border-color: #5a6ea8;
+    }
+    button.danger {
+      border-color: #6b3a55;
+      color: #f0c2dc;
+    }
+    button.danger:hover { border-color: var(--isolate); }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .sliders label {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.25rem 0.5rem;
+      color: var(--mute);
+      font-size: 10px;
+      margin-bottom: 0.55rem;
+    }
+    .sliders label span:last-child { color: var(--chalk); }
+    input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: var(--gossip);
+    }
+
+    .legend {
+      display: grid;
+      gap: 0.35rem;
+      font-size: 10px;
+      color: var(--mute);
+    }
+    .legend i {
+      display: inline-block;
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 50%;
+      margin-right: 0.4rem;
+      vertical-align: -1px;
+    }
+    .sw-allow { background: var(--allow); }
+    .sw-deny { background: var(--deny); }
+    .sw-gossip { background: var(--gossip); }
+    .sw-local { background: #38bdf8; }
+    .sw-peer { background: var(--teal); }
+    .sw-cut { background: var(--isolate); }
+
+    footer.strip {
+      left: 1.5rem;
+      right: 1.5rem;
+      bottom: 1rem;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+    }
+    @media (max-width: 820px) {
+      footer.strip { grid-template-columns: 1fr 1fr; }
+      aside.rail { top: auto; bottom: 7.5rem; max-height: 38vh; }
+    }
+
+    .stat {
+      background: rgba(26, 31, 43, 0.9);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0.65rem 0.75rem;
+      backdrop-filter: blur(8px);
+      min-width: 0;
+    }
+    .stat .k {
+      color: var(--mute);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .stat .v {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-top: 0.15rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stat .v.amber { color: var(--allow); }
+    .stat .v.pink { color: var(--isolate); }
+    .stat .v.teal { color: var(--teal); }
+    .stat .v.ok { color: var(--ok); }
+    .stat .v.bad { color: var(--deny); }
+    .stat .s {
+      color: var(--mute);
+      font-size: 10px;
+      margin-top: 0.15rem;
+    }
+
+    .toast {
+      position: fixed;
+      top: 5.5rem;
+      right: 1.5rem;
+      z-index: 3;
+      background: rgba(26, 31, 43, 0.95);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--gossip);
+      padding: 0.55rem 0.75rem;
+      border-radius: 3px;
+      max-width: 280px;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      font-size: 11px;
+      color: var(--chalk);
+    }
+
+    .log {
+      max-height: 7.5rem;
+      overflow: auto;
+      font-size: 10px;
+      color: var(--mute);
+    }
+    .log div { padding: 0.15rem 0; border-bottom: 1px solid rgba(42, 49, 66, 0.5); }
+    .log .a { color: var(--allow); }
+    .log .d { color: var(--deny); }
+    .log .g { color: var(--gossip); }
+    .log .p { color: var(--isolate); }
+
+    a.back {
+      color: var(--mute);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+    }
+    a.back:hover { color: var(--chalk); border-bottom-color: var(--mute); }
+
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" aria-hidden="true"></div>
+  <div class="veil"></div>
+
+  <header class="hud">
+    <div class="brand">
+      <div class="eyebrow">In-process network simulation</div>
+      <h1>gossip-<span>limit</span></h1>
+      <p>Watch approximate fleet quota: local admits, fanout push, estimate rings, partition over-allow.</p>
+    </div>
+    <div>
+      <div class="badge-row">
+        <div class="badge">limit <strong id="b-limit">10</strong></div>
+        <div class="badge">fanout <strong>2</strong></div>
+        <div class="badge">ttl <strong>3</strong> ticks</div>
+        <div class="badge">user <strong>u1</strong></div>
+        <div class="badge"><a class="back" href="../README.md">readme</a></div>
+      </div>
+    </div>
+  </header>
+
+  <aside class="hud rail">
+    <div class="card">
+      <h2>Run the mesh</h2>
+      <p class="formula">
+        allow if<br />
+        <code>local[u] + Σ fresh peers[u] &lt; limit</code>
+      </p>
+      <div class="controls">
+        <button type="button" class="primary" id="btn-auto">Start load</button>
+        <button type="button" id="btn-req">One request</button>
+        <button type="button" id="btn-tick">Gossip tick</button>
+        <button type="button" class="danger" id="btn-part">Isolate n3</button>
+        <button type="button" id="btn-heal">Heal mesh</button>
+        <button type="button" id="btn-reset">Reset</button>
+        <button type="button" id="btn-scenario">Mesh vs partition</button>
+      </div>
+    </div>
+
+    <div class="card sliders">
+      <h2>Tempo</h2>
+      <label>
+        <span>Request interval</span><span id="lbl-req">280 ms</span>
+        <input id="rng-req" type="range" min="80" max="800" step="20" value="280" />
+      </label>
+      <label>
+        <span>Tick every N requests</span><span id="lbl-tick">1</span>
+        <input id="rng-tick" type="range" min="1" max="5" step="1" value="1" />
+      </label>
+      <label>
+        <span>Quota limit</span><span id="lbl-limit">10</span>
+        <input id="rng-limit" type="range" min="5" max="30" step="1" value="10" />
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div><i class="sw-local"></i>Inner ring — local admits</div>
+        <div><i class="sw-peer"></i>Outer ring — estimate (local+peers)</div>
+        <div><i class="sw-gossip"></i>Packets — fanout push snapshots</div>
+        <div><i class="sw-allow"></i>Sodium flash — allow</div>
+        <div><i class="sw-deny"></i>Coral flash — deny</div>
+        <div><i class="sw-cut"></i>Magenta shear — isolated node</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Event tape</h2>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+  </aside>
+
+  <footer class="hud strip">
+    <div class="stat">
+      <div class="k">Oracle allows</div>
+      <div class="v amber" id="s-oracle">0</div>
+      <div class="s">telemetry only · not on allow path</div>
+    </div>
+    <div class="stat">
+      <div class="k">Overshoot</div>
+      <div class="v" id="s-over">0</div>
+      <div class="s">max(0, allowed − limit)</div>
+    </div>
+    <div class="stat">
+      <div class="k">Tick / mode</div>
+      <div class="v teal" id="s-tick">0</div>
+      <div class="s" id="s-mode">full mesh</div>
+    </div>
+    <div class="stat">
+      <div class="k">Per-node local[u1]</div>
+      <div class="v" id="s-locals" style="font-size:1rem">—</div>
+      <div class="s" id="s-ests">estimates —</div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script type="module">
+import * as THREE from "three";
+
+/* -------------------------------------------------------------------------- */
+/*  Domain sim (mirrors src/* semantics; browser-local, no shared counters)   */
+/* -------------------------------------------------------------------------- */
+
+const USER = "u1";
+const FANOUT = 2;
+const TTL = 3;
+
+function mulberry32(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+class SimNode {
+  constructor(id, limit, onAllow) {
+    this.id = id;
+    this.limit = limit;
+    this.onAllow = onAllow;
+    this.windowStart = 0;
+    this.currentTick = 0;
+    this.local = new Map();
+    this.peerViews = new Map();
+  }
+  setLimit(n) { this.limit = n; }
+  onTick(t) { this.currentTick = t; }
+  isFresh(snap) {
+    if (snap.windowStart !== this.windowStart) return false;
+    return this.currentTick - snap.receivedTick < TTL;
+  }
+  estimate(u = USER) {
+    let total = this.local.get(u) ?? 0;
+    for (const snap of this.peerViews.values()) {
+      if (!this.isFresh(snap)) continue;
+      total += snap.counts.get(u) ?? 0;
+    }
+    return total;
+  }
+  tryAllow(u = USER) {
+    const estimate = this.estimate(u);
+    const local = this.local.get(u) ?? 0;
+    if (estimate < this.limit) {
+      const next = local + 1;
+      this.local.set(u, next);
+      this.onAllow?.();
+      return { allowed: true, estimate, local: next, limit: this.limit };
+    }
+    return { allowed: false, estimate, local, limit: this.limit };
+  }
+  gossipOutbound() {
+    return {
+      from: this.id,
+      windowStart: this.windowStart,
+      counts: new Map(this.local),
+    };
+  }
+  ingest(msg, atTick) {
+    if (msg.from === this.id) return;
+    this.peerViews.set(msg.from, {
+      from: msg.from,
+      windowStart: msg.windowStart,
+      counts: new Map(msg.counts),
+      receivedTick: atTick,
+    });
+  }
+  getLocal(u = USER) { return this.local.get(u) ?? 0; }
+}
+
+class SimCluster {
+  constructor(ids, limit, seed = 0xc0ffee) {
+    this.limit = limit;
+    this.rng = mulberry32(seed);
+    this.oracle = 0;
+    this.currentTick = 0;
+    this.isolated = null;
+    this.nodes = new Map();
+    this.edges = new Set();
+    for (const id of ids) {
+      this.nodes.set(id, new SimNode(id, limit, () => { this.oracle += 1; }));
+    }
+    this.linkAll();
+  }
+  linkAll() {
+    this.edges.clear();
+    const ids = [...this.nodes.keys()];
+    for (const a of ids) for (const b of ids) if (a !== b) this.edges.add(`${a}->${b}`);
+  }
+  canDeliver(from, to) {
+    return from !== to && this.nodes.has(from) && this.nodes.has(to) && this.edges.has(`${from}->${to}`);
+  }
+  pickPeers(from) {
+    const c = [...this.nodes.keys()].filter((id) => this.canDeliver(from, id));
+    for (let i = c.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [c[i], c[j]] = [c[j], c[i]];
+    }
+    return c.slice(0, FANOUT);
+  }
+  request(nodeId) {
+    return this.nodes.get(nodeId).tryAllow(USER);
+  }
+  tick() {
+    this.currentTick += 1;
+    const t = this.currentTick;
+    const deliveries = [];
+    for (const n of this.nodes.values()) n.onTick(t);
+    for (const n of this.nodes.values()) {
+      const msg = n.gossipOutbound();
+      const peers = this.pickPeers(n.id);
+      for (const p of peers) {
+        if (!this.canDeliver(n.id, p)) continue;
+        this.nodes.get(p).ingest(msg, t);
+        deliveries.push({ from: n.id, to: p, counts: msg.counts.get(USER) ?? 0 });
+      }
+    }
+    return deliveries;
+  }
+  partition(id) {
+    this.isolated = id;
+    for (const key of [...this.edges]) {
+      const [a, b] = key.split("->");
+      if (a === id || b === id) this.edges.delete(key);
+    }
+  }
+  heal() {
+    this.isolated = null;
+    this.linkAll();
+  }
+  setLimit(limit) {
+    this.limit = limit;
+    for (const n of this.nodes.values()) n.setLimit(limit);
+  }
+  snapshot() {
+    const nodes = {};
+    for (const [id, n] of this.nodes) {
+      nodes[id] = {
+        local: n.getLocal(),
+        estimate: n.estimate(),
+        peers: [...n.peerViews.entries()].map(([from, s]) => ({
+          from,
+          count: s.counts.get(USER) ?? 0,
+          fresh: n.isFresh(s),
+          age: n.currentTick - s.receivedTick,
+        })),
+      };
+    }
+    return {
+      tick: this.currentTick,
+      oracle: this.oracle,
+      limit: this.limit,
+      isolated: this.isolated,
+      overshoot: Math.max(0, this.oracle - this.limit),
+      nodes,
+    };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Three.js scene — signature: dual estimate halos + shear isolation         */
+/* -------------------------------------------------------------------------- */
+
+const IDS = ["n1", "n2", "n3"];
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x12151c, 1);
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x12151c, 0.034);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 7.2, 11.5);
+camera.lookAt(0, 0, 0);
+
+const amb = new THREE.AmbientLight(0xb0b8c8, 0.55);
+const key = new THREE.DirectionalLight(0xfff2d6, 0.85);
+key.position.set(4, 10, 6);
+const fill = new THREE.DirectionalLight(0x7c9cff, 0.35);
+fill.position.set(-6, 4, -4);
+scene.add(amb, key, fill);
+
+// floor disc — ops table
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(7.5, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0x1a1f2b,
+    metalness: 0.35,
+    roughness: 0.72,
+    transparent: true,
+    opacity: 0.92,
+  }),
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.02;
+scene.add(floor);
+
+const ringGeo = new THREE.RingGeometry(6.6, 6.72, 80);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x2a3142, side: THREE.DoubleSide });
+const tableRing = new THREE.Mesh(ringGeo, ringMat);
+tableRing.rotation.x = -Math.PI / 2;
+tableRing.position.y = 0.01;
+scene.add(tableRing);
+
+// soft particle dust
+const dustCount = 180;
+const dustPos = new Float32Array(dustCount * 3);
+for (let i = 0; i < dustCount; i++) {
+  dustPos[i * 3] = (Math.random() - 0.5) * 16;
+  dustPos[i * 3 + 1] = Math.random() * 5;
+  dustPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(
+  dustGeo,
+  new THREE.PointsMaterial({ color: 0x7c9cff, size: 0.03, transparent: true, opacity: 0.35 }),
+);
+scene.add(dust);
+
+const nodeGroup = new THREE.Group();
+scene.add(nodeGroup);
+const edgeGroup = new THREE.Group();
+scene.add(edgeGroup);
+const fxGroup = new THREE.Group();
+scene.add(fxGroup);
+
+/** @type {Record<string, any>} */
+const visuals = {};
+
+const NODE_LAYOUT = {
+  n1: new THREE.Vector3(-3.1, 0, 1.4),
+  n2: new THREE.Vector3(3.1, 0, 1.4),
+  n3: new THREE.Vector3(0, 0, -2.8),
+};
+
+function makeHalo(innerColor, outerColor) {
+  const g = new THREE.Group();
+  const local = new THREE.Mesh(
+    new THREE.RingGeometry(0.72, 0.92, 48),
+    new THREE.MeshBasicMaterial({
+      color: innerColor,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+    }),
+  );
+  local.rotation.x = -Math.PI / 2;
+  const est = new THREE.Mesh(
+    new THREE.RingGeometry(1.05, 1.28, 48),
+    new THREE.MeshBasicMaterial({
+      color: outerColor,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    }),
+  );
+  est.rotation.x = -Math.PI / 2;
+  // progress masks via scale on arc proxies — use torus arcs updated each frame
+  g.add(local, est);
+  g.userData.localRing = local;
+  g.userData.estRing = est;
+  return g;
+}
+
+function makeNodeVisual(id, pos) {
+  const root = new THREE.Group();
+  root.position.copy(pos);
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.5, 0.55, 28),
+    new THREE.MeshStandardMaterial({
+      color: 0x2c3548,
+      metalness: 0.55,
+      roughness: 0.35,
+      emissive: 0x0a1020,
+      emissiveIntensity: 0.4,
+    }),
+  );
+  body.position.y = 0.28;
+
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 24, 16),
+    new THREE.MeshStandardMaterial({
+      color: 0x9eb0d0,
+      metalness: 0.7,
+      roughness: 0.25,
+      emissive: 0x7c9cff,
+      emissiveIntensity: 0.25,
+    }),
+  );
+  cap.position.y = 0.68;
+
+  const halo = makeHalo(0x38bdf8, 0x3d9a8b);
+  halo.position.y = 0.04;
+
+  // fill arcs (thetaLength encodes ratio to limit)
+  const localArc = new THREE.Mesh(
+    new THREE.RingGeometry(0.72, 0.92, 48, 1, 0, 0.001),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
+  );
+  localArc.rotation.x = -Math.PI / 2;
+  const estArc = new THREE.Mesh(
+    new THREE.RingGeometry(1.05, 1.28, 48, 1, 0, 0.001),
+    new THREE.MeshBasicMaterial({ color: 0xf0b429, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+  );
+  estArc.rotation.x = -Math.PI / 2;
+
+  const label = makeLabel(id);
+  label.position.set(0, 1.15, 0);
+
+  root.add(body, cap, halo, localArc, estArc, label);
+  nodeGroup.add(root);
+
+  return {
+    root,
+    body,
+    cap,
+    localArc,
+    estArc,
+    baseY: pos.y,
+    shear: { y: 0, x: 0 },
+  };
+}
+
+function makeLabel(text) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 256, 128);
+  ctx.font = "600 44px Syne, sans-serif";
+  ctx.fillStyle = "#e6eaf2";
+  ctx.textAlign = "center";
+  ctx.fillText(text, 128, 58);
+  ctx.font = "500 22px IBM Plex Mono, monospace";
+  ctx.fillStyle = "#8b93a7";
+  ctx.fillText("gateway", 128, 92);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const spr = new THREE.Sprite(mat);
+  spr.scale.set(1.6, 0.8, 1);
+  return spr;
+}
+
+function rebuildEdges(cluster) {
+  while (edgeGroup.children.length) {
+    const m = edgeGroup.children.pop();
+    m.geometry?.dispose?.();
+    m.material?.dispose?.();
+  }
+  const ids = IDS;
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = ids[i];
+      const b = ids[j];
+      const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
+      const pa = visuals[a].root.position;
+      const pb = visuals[b].root.position;
+      const points = [
+        new THREE.Vector3(pa.x, 0.15, pa.z),
+        new THREE.Vector3(pb.x, 0.15, pb.z),
+      ];
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({
+        color: up ? 0x3a4660 : 0xc45c99,
+        transparent: true,
+        opacity: up ? 0.55 : 0.22,
+      });
+      const line = new THREE.Line(geo, mat);
+      line.userData = { a, b, up };
+      edgeGroup.add(line);
+
+      if (!up) {
+        // fracture ticks mid-edge
+        const mid = points[0].clone().lerp(points[1], 0.5);
+        mid.y = 0.2;
+        const mark = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.08, 0),
+          new THREE.MeshBasicMaterial({ color: 0xc45c99 }),
+        );
+        mark.position.copy(mid);
+        edgeGroup.add(mark);
+      }
+    }
+  }
+}
+
+function setArc(mesh, ratio) {
+  const r = Math.max(0.001, Math.min(1, ratio));
+  const theta = r * Math.PI * 2;
+  const inner = mesh.geometry.parameters.innerRadius;
+  const outer = mesh.geometry.parameters.outerRadius;
+  mesh.geometry.dispose();
+  mesh.geometry = new THREE.RingGeometry(inner, outer, 48, 1, Math.PI / 2, -theta);
+}
+
+function flashNode(id, allowed) {
+  const v = visuals[id];
+  if (!v) return;
+  const color = allowed ? 0xf0b429 : 0xe85d4c;
+  const mat = v.cap.material;
+  const from = { e: mat.emissiveIntensity, s: v.root.scale.x };
+  gsap.killTweensOf(from);
+  mat.emissive.setHex(color);
+  gsap.to(from, {
+    e: allowed ? 1.6 : 1.2,
+    s: reducedMotion ? 1 : 1.12,
+    duration: 0.12,
+    yoyo: true,
+    repeat: 1,
+    onUpdate: () => {
+      mat.emissiveIntensity = from.e;
+      v.root.scale.setScalar(from.s);
+    },
+    onComplete: () => {
+      mat.emissive.setHex(0x7c9cff);
+      mat.emissiveIntensity = 0.25;
+      v.root.scale.setScalar(1);
+    },
+  });
+
+  // rising spark
+  const spark = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 10, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 }),
+  );
+  spark.position.copy(v.root.position);
+  spark.position.y = 0.9;
+  fxGroup.add(spark);
+  gsap.to(spark.position, {
+    y: 2.2,
+    duration: reducedMotion ? 0.2 : 0.55,
+    ease: "power2.out",
+  });
+  gsap.to(spark.material, {
+    opacity: 0,
+    duration: reducedMotion ? 0.2 : 0.55,
+    onComplete: () => {
+      fxGroup.remove(spark);
+      spark.geometry.dispose();
+      spark.material.dispose();
+    },
+  });
+}
+
+function spawnGossipPacket(fromId, toId, weight) {
+  const a = visuals[fromId].root.position;
+  const b = visuals[toId].root.position;
+  const packet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09 + Math.min(0.08, weight * 0.01), 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x7c9cff, transparent: true, opacity: 0.95 }),
+  );
+  packet.position.set(a.x, 0.55, a.z);
+  fxGroup.add(packet);
+
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  mid.y = 1.2 + Math.random() * 0.5;
+
+  const progress = { t: 0 };
+  gsap.to(progress, {
+    t: 1,
+    duration: reducedMotion ? 0.2 : 0.55 + Math.random() * 0.15,
+    ease: "power1.inOut",
+    onUpdate: () => {
+      const t = progress.t;
+      // quadratic bezier
+      const x = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mid.x + t * t * b.x;
+      const y = (1 - t) * (1 - t) * 0.55 + 2 * (1 - t) * t * mid.y + t * t * 0.55;
+      const z = (1 - t) * (1 - t) * a.z + 2 * (1 - t) * t * mid.z + t * t * b.z;
+      packet.position.set(x, y, z);
+    },
+    onComplete: () => {
+      // ingest pulse on receiver
+      const cap = visuals[toId].cap.material;
+      gsap.fromTo(cap, { emissiveIntensity: 0.9 }, { emissiveIntensity: 0.25, duration: 0.3 });
+      fxGroup.remove(packet);
+      packet.geometry.dispose();
+      packet.material.dispose();
+    },
+  });
+}
+
+function applyIsolationVisual(isolated) {
+  for (const id of IDS) {
+    const v = visuals[id];
+    const target = {
+      y: id === isolated ? (reducedMotion ? 0.15 : 1.35) : 0,
+      x: id === isolated ? (reducedMotion ? 0 : 0.55) : 0,
+      dim: id === isolated ? 0.45 : 1,
+    };
+    gsap.to(v.root.position, {
+      y: NODE_LAYOUT[id].y + target.y,
+      x: NODE_LAYOUT[id].x + (id === isolated ? target.x : 0),
+      duration: reducedMotion ? 0.2 : 0.7,
+      ease: "power3.inOut",
+    });
+    gsap.to(v.body.material, {
+      opacity: 1,
+      duration: 0.4,
+    });
+    gsap.to(v.root.scale, {
+      x: target.dim === 1 ? 1 : 0.92,
+      y: target.dim === 1 ? 1 : 0.92,
+      z: target.dim === 1 ? 1 : 0.92,
+      duration: 0.5,
+    });
+    if (id === isolated) {
+      v.cap.material.emissive.setHex(0xc45c99);
+      v.cap.material.emissiveIntensity = 0.7;
+    } else if (!isolated) {
+      v.cap.material.emissive.setHex(0x7c9cff);
+      v.cap.material.emissiveIntensity = 0.25;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Wire UI + control loop                                                    */
+/* -------------------------------------------------------------------------- */
+
+let cluster = new SimCluster(IDS, 10, 0x90551b);
+let reqCursor = 0;
+let auto = false;
+let autoAcc = 0;
+let reqSinceTick = 0;
+let reqInterval = 280;
+let tickEvery = 1;
+let scenarioRunning = false;
+
+for (const id of IDS) {
+  visuals[id] = makeNodeVisual(id, NODE_LAYOUT[id].clone());
+}
+rebuildEdges(cluster);
+
+const el = {
+  oracle: document.getElementById("s-oracle"),
+  over: document.getElementById("s-over"),
+  tick: document.getElementById("s-tick"),
+  mode: document.getElementById("s-mode"),
+  locals: document.getElementById("s-locals"),
+  ests: document.getElementById("s-ests"),
+  log: document.getElementById("log"),
+  toast: document.getElementById("toast"),
+  limitBadge: document.getElementById("b-limit"),
+  btnAuto: document.getElementById("btn-auto"),
+};
+
+function log(html, cls = "") {
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  d.innerHTML = html;
+  el.log.prepend(d);
+  while (el.log.children.length > 40) el.log.lastChild.remove();
+}
+
+function toast(msg, accent = "gossip") {
+  el.toast.textContent = msg;
+  el.toast.style.borderLeftColor =
+    accent === "isolate" ? "#c45c99" : accent === "allow" ? "#f0b429" : "#7c9cff";
+  gsap.fromTo(
+    el.toast,
+    { opacity: 0, y: -6 },
+    { opacity: 1, y: 0, duration: 0.25, overwrite: true },
+  );
+  gsap.to(el.toast, { opacity: 0, delay: 2.2, duration: 0.35 });
+}
+
+function refreshHud() {
+  const s = cluster.snapshot();
+  el.oracle.textContent = String(s.oracle);
+  el.over.textContent = String(s.overshoot);
+  el.over.className = "v " + (s.overshoot > 0 ? "bad" : "ok");
+  el.tick.textContent = String(s.tick);
+  el.mode.textContent = s.isolated ? `partition · ${s.isolated} isolated` : "full mesh";
+  el.mode.style.color = s.isolated ? "#c45c99" : "";
+  el.locals.textContent = IDS.map((id) => `${id}:${s.nodes[id].local}`).join("  ");
+  el.ests.textContent =
+    "est " + IDS.map((id) => `${id}=${s.nodes[id].estimate}`).join(" · ");
+
+  for (const id of IDS) {
+    const n = s.nodes[id];
+    const v = visuals[id];
+    setArc(v.localArc, n.local / s.limit);
+    setArc(v.estArc, n.estimate / s.limit);
+  }
+}
+
+function doRequest(nodeId) {
+  const id = nodeId ?? IDS[reqCursor % IDS.length];
+  reqCursor += 1;
+  const d = cluster.request(id);
+  flashNode(id, d.allowed);
+  log(
+    `<span class="${d.allowed ? "a" : "d"}">${d.allowed ? "ALLOW" : "DENY"}</span> ${id} · est ${d.estimate} · local ${d.local}/${d.limit}`,
+    d.allowed ? "a" : "d",
+  );
+  refreshHud();
+  return d;
+}
+
+function doTick() {
+  const deliveries = cluster.tick();
+  for (const d of deliveries) spawnGossipPacket(d.from, d.to, d.counts);
+  if (deliveries.length) {
+    log(
+      `<span class="g">TICK</span> #${cluster.currentTick} · ${deliveries.length} pushes`,
+      "g",
+    );
+  } else {
+    log(`<span class="g">TICK</span> #${cluster.currentTick} · no reachable peers`, "g");
+  }
+  refreshHud();
+}
+
+function setPartition(on) {
+  if (on) {
+    cluster.partition("n3");
+    rebuildEdges(cluster);
+    applyIsolationVisual("n3");
+    log(`<span class="p">PARTITION</span> isolate n3 — edges cut`, "p");
+    toast("n3 sheared off the mesh — components will over-allow", "isolate");
+  } else {
+    cluster.heal();
+    rebuildEdges(cluster);
+    applyIsolationVisual(null);
+    log(`<span class="g">HEAL</span> full mesh restored`, "g");
+    toast("Mesh healed — estimates can reconverge");
+  }
+  refreshHud();
+}
+
+function resetAll() {
+  auto = false;
+  scenarioRunning = false;
+  el.btnAuto.textContent = "Start load";
+  reqCursor = 0;
+  reqSinceTick = 0;
+  cluster = new SimCluster(IDS, Number(document.getElementById("rng-limit").value), 0x90551b + (Date.now() & 0xff));
+  rebuildEdges(cluster);
+  applyIsolationVisual(null);
+  el.log.innerHTML = "";
+  log("cluster reset · isolated node state · oracle cleared");
+  refreshHud();
+  toast("Simulation reset");
+}
+
+async function runScenario() {
+  if (scenarioRunning) return;
+  scenarioRunning = true;
+  auto = false;
+  el.btnAuto.textContent = "Start load";
+  toast("Scenario: identical load on mesh, then partition");
+
+  // Mesh pass
+  resetAll();
+  log("—— mesh pass (30 RR + tick) ——");
+  for (let i = 0; i < 30; i++) {
+    doRequest(IDS[i % 3]);
+    doTick();
+    await wait(reducedMotion ? 40 : 90);
+  }
+  const meshAllowed = cluster.oracle;
+  log(`mesh oracle = <b>${meshAllowed}</b>`);
+
+  // Partition pass
+  cluster = new SimCluster(IDS, Number(document.getElementById("rng-limit").value), 0x90551b);
+  rebuildEdges(cluster);
+  applyIsolationVisual(null);
+  refreshHud();
+  setPartition(true);
+  log("—— partition pass (30 RR + tick) ——");
+  for (let i = 0; i < 30; i++) {
+    doRequest(IDS[i % 3]);
+    doTick();
+    await wait(reducedMotion ? 40 : 90);
+  }
+  const partAllowed = cluster.oracle;
+  log(`partition oracle = <b>${partAllowed}</b>`);
+  const ok = partAllowed > meshAllowed;
+  toast(
+    ok
+      ? `OK: partition ${partAllowed} > mesh ${meshAllowed}`
+      : `Unexpected: partition ${partAllowed} ≤ mesh ${meshAllowed}`,
+    ok ? "allow" : "isolate",
+  );
+  log(
+    ok
+      ? `<span class="a">ASSERT OK</span> allowed_partition (${partAllowed}) > allowed_mesh (${meshAllowed})`
+      : `<span class="d">ASSERT FAIL</span> partition not worse`,
+  );
+  scenarioRunning = false;
+}
+
+function wait(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// buttons
+document.getElementById("btn-req").onclick = () => {
+  doRequest();
+  reqSinceTick++;
+  if (reqSinceTick >= tickEvery) {
+    doTick();
+    reqSinceTick = 0;
+  }
+};
+document.getElementById("btn-tick").onclick = () => doTick();
+document.getElementById("btn-part").onclick = () => setPartition(true);
+document.getElementById("btn-heal").onclick = () => setPartition(false);
+document.getElementById("btn-reset").onclick = () => resetAll();
+document.getElementById("btn-scenario").onclick = () => runScenario();
+document.getElementById("btn-auto").onclick = () => {
+  auto = !auto;
+  el.btnAuto.textContent = auto ? "Stop load" : "Start load";
+  toast(auto ? "Synthetic load running (RR requests)" : "Load paused");
+};
+
+document.getElementById("rng-req").oninput = (e) => {
+  reqInterval = Number(e.target.value);
+  document.getElementById("lbl-req").textContent = `${reqInterval} ms`;
+};
+document.getElementById("rng-tick").oninput = (e) => {
+  tickEvery = Number(e.target.value);
+  document.getElementById("lbl-tick").textContent = String(tickEvery);
+};
+document.getElementById("rng-limit").oninput = (e) => {
+  const v = Number(e.target.value);
+  document.getElementById("lbl-limit").textContent = String(v);
+  el.limitBadge.textContent = String(v);
+  cluster.setLimit(v);
+  refreshHud();
+};
+
+// camera gentle drift
+const camTarget = { theta: 0.35, radius: 13.2, y: 7.2 };
+if (!reducedMotion) {
+  gsap.to(camTarget, {
+    theta: 0.35 + Math.PI * 2,
+    duration: 80,
+    repeat: -1,
+    ease: "none",
+  });
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = now - last;
+  last = now;
+
+  if (auto && !scenarioRunning) {
+    autoAcc += dt;
+    if (autoAcc >= reqInterval) {
+      autoAcc = 0;
+      doRequest();
+      reqSinceTick++;
+      if (reqSinceTick >= tickEvery) {
+        doTick();
+        reqSinceTick = 0;
+      }
+    }
+  }
+
+  // camera orbit
+  camera.position.x = Math.sin(camTarget.theta) * camTarget.radius * 0.55;
+  camera.position.z = Math.cos(camTarget.theta) * camTarget.radius * 0.85;
+  camera.position.y = camTarget.y;
+  camera.lookAt(0, 0.4, 0);
+
+  dust.rotation.y += 0.0004;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+refreshHud();
+log("ready · three gateways · oracle=0 · full mesh");
+toast("Start load — or run Mesh vs partition");
+requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
