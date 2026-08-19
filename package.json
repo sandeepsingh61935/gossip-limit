@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "demo": "tsx scripts/demo.ts",
+    "bench": "node --expose-gc --import tsx scripts/bench.ts",
     "verify": "npm test && npm run demo"
   },
   "engines": {
