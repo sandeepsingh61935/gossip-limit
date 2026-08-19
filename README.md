@@ -4,11 +4,13 @@
 
 In-process **network simulation** (not a multi-host deployment): each gateway node keeps isolated state and exchanges counters with fanout push gossip. Useful mental model for edge rate limiting **without** a shared counter store.
 
-> Spec: see [SPEC.md](./SPEC.md). Do not treat this as production rate limiting.
+> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Pan/zoom diagrams:** [docs/architecture-viewer.html](./docs/architecture-viewer.html) · Glossary: [CONTEXT.md](./CONTEXT.md)
+>
+> Do not treat this as production rate limiting.
 
 ## Status
 
-Scaffold / spec only until `npm run verify` is green.
+`npm run verify` is green — kill-gates pass (unit isolation/stale + mesh vs partition demo).
 
 ## Guarantees
 
@@ -32,11 +34,35 @@ Scaffold / spec only until `npm run verify` is green.
 | Sticky sessions + local limit | Easy, uneven load, weak if clients spread |
 | **Gossip approximate quota** | Soft abuse throttle at many edges; no central hot key; AP-flavored |
 
-## Quickstart (after implement)
+## Quickstart
 
 ```bash
 npm install
 npm run verify   # tests + demo; must be green before resume claims
+npm test         # vitest kill-gates only
+npm run demo     # mesh vs partition overshoot table
+```
+
+### Library surface
+
+```ts
+import { Cluster } from "./src/cluster.js";
+
+const c = Cluster.init({
+  nodes: ["n1", "n2", "n3"],
+  limit: 10,
+  gossipFanout: 2,
+  ttlTicks: 3,
+  seed: 1, // deterministic peer pick
+});
+
+c.request("n1", "u1"); // { allowed, estimate, local, limit }
+c.tick();               // one gossip round
+c.partition("n3");
+c.heal();
+c.kill("n2");
+c.status();
+c.getOracleAllowedTotal();
 ```
 
 ## Demo load (fixed)
