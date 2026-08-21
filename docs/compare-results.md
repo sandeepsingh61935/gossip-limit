@@ -77,8 +77,6 @@ Same outcome shape; central p99 rises slightly (~0.3ms) vs memory (~0.01ms) on h
 5. **Heal:** overshoot accrues **during** the cut, not after heal — convergence does not rewrite history.  
 6. **Non-claim:** p99 here is in-process (+ DelayStore), not multi-AZ Redis RTT.
 
-Resume copy-paste: [RESUME.md](./RESUME.md)
-
 ## Related
 
 - Microbench (ops/s, not correctness): [bench.md](./bench.md)  
