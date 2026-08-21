@@ -3,105 +3,91 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>gossip-limit — twin compare</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Syne:wght@700&display=swap" rel="stylesheet" />
+  <title>gossip-limit — pixel twin</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Pixelify+Sans:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #121018;
-      --panel: #1c1826;
-      --ink: #f0e8dc;
-      --dim: #9a8eae;
-      --line: #3a3348;
-      --g: #5fd0c0;
-      --c: #e8b84a;
-      --bad: #e07070;
-      --font: "IBM Plex Mono", monospace;
+      --bg: #14101c; --panel: #221c30; --ink: #f2e8dc; --dim: #9a8cac;
+      --line: #4a3c5c; --g: #5fd0c0; --c: #e8b84a; --bad: #e07070;
+      --req: #ffc94a; --font: "IBM Plex Mono", monospace; --px: "Pixelify Sans", var(--font);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 12px; }
     body { display: grid; grid-template-rows: auto auto 1fr auto; height: 100dvh; overflow: hidden; }
     header {
-      display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; align-items: center;
-      padding: 0.5rem 0.75rem; background: var(--panel); border-bottom: 2px solid var(--line);
+      display: flex; flex-wrap: wrap; gap: .35rem .45rem; align-items: center;
+      padding: .45rem .7rem; background: var(--panel); border-bottom: 3px solid var(--line);
     }
-    header h1 { font-family: Syne, sans-serif; font-size: 1.1rem; margin-right: 0.5rem; }
-    header h1 span { color: var(--g); }
-    button, select {
-      font: inherit; font-weight: 600; color: var(--ink); background: #2a2438;
-      border: 2px solid var(--line); padding: 0.35rem 0.55rem; cursor: pointer;
+    h1 { font-family: var(--px); font-size: 1.1rem; margin-right: .4rem; }
+    h1 em { font-style: normal; color: var(--g); }
+    button {
+      font: inherit; font-weight: 600; color: var(--ink); background: #352844;
+      border: 3px solid var(--line); padding: .3rem .5rem; cursor: pointer;
     }
     button:hover { border-color: var(--g); }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
     button.on { border-color: var(--c); color: var(--c); }
-    .sep { width: 2px; height: 1.1rem; background: var(--line); }
+    .sep { width: 3px; height: 1.1rem; background: var(--line); }
     .badge { color: var(--dim); font-size: 11px; }
     .badge b { color: var(--ink); }
-    .warn { color: var(--bad); }
-    .ok { color: var(--g); }
-    .gold { color: var(--c); }
+    #err { color: var(--bad); }
 
     .delta {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 2px; background: var(--line); border-bottom: 2px solid var(--line);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      gap: 2px; background: var(--line); border-bottom: 3px solid var(--line);
     }
-    .delta > div { background: var(--panel); padding: 0.4rem 0.55rem; }
-    .delta .k { color: var(--dim); font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; }
-    .delta .v { font-family: Syne, sans-serif; font-size: 1.15rem; font-weight: 700; margin-top: 0.1rem; }
+    .delta > div { background: var(--panel); padding: .35rem .5rem; }
+    .delta .k { color: var(--dim); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
+    .delta .v { font-family: var(--px); font-size: 1.05rem; font-weight: 700; }
+    .delta .v.hi { color: var(--bad); }
+    .delta .v.ok { color: var(--g); }
+    .delta .v.gold { color: var(--c); }
 
-    .panes {
-      display: grid; grid-template-columns: 1fr 1fr; min-height: 0; gap: 2px; background: var(--line);
+    .stage {
+      display: grid; grid-template-columns: 1fr 1fr; min-height: 0; gap: 3px; background: var(--line);
     }
-    @media (max-width: 900px) { .panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+    @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
     .pane {
-      background: #0e0c14; min-height: 0; display: grid; grid-template-rows: auto 1fr auto;
-      overflow: hidden;
+      min-height: 0; display: grid; grid-template-rows: auto 1fr auto;
+      background: #100c16; overflow: hidden;
     }
-    .pane-head {
-      padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--line);
-      display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
+    .pane-h {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: .35rem .55rem; border-bottom: 2px solid var(--line); background: var(--panel);
     }
-    .pane-head h2 { font-family: Syne, sans-serif; font-size: 0.95rem; }
-    .pane.gossip .pane-head h2 { color: var(--g); }
-    .pane.central .pane-head h2 { color: var(--c); }
-    .pane-body { padding: 0.65rem; overflow: auto; min-height: 0; }
+    .pane-h h2 { font-family: var(--px); font-size: .95rem; }
+    .pane.g .pane-h h2 { color: var(--g); }
+    .pane.c .pane-h h2 { color: var(--c); }
+    .wrap {
+      min-height: 0; display: grid; place-items: center; overflow: hidden; padding: .4rem;
+    }
+    canvas {
+      image-rendering: pixelated; image-rendering: crisp-edges;
+      max-width: 100%; max-height: 100%; width: auto; height: auto;
+      border: 3px solid var(--line); background: #0c0a12;
+      box-shadow: 4px 4px 0 #08060c;
+    }
     .meters {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; margin-bottom: 0.65rem;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+      background: var(--line); border-top: 2px solid var(--line);
     }
-    .meters .m { background: var(--panel); border: 1px solid var(--line); padding: 0.35rem 0.45rem; }
+    .meters > div { background: var(--panel); padding: .3rem .4rem; }
     .meters .k { color: var(--dim); font-size: 9px; text-transform: uppercase; }
-    .meters .v { font-size: 1.05rem; font-weight: 700; margin-top: 0.1rem; }
-    pre.log {
-      font-size: 10px; color: var(--dim); line-height: 1.35;
-      white-space: pre-wrap; word-break: break-all;
-    }
-    .nodes { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }
-    .node {
-      border: 2px solid var(--line); background: #1a1624; padding: 0.35rem 0.45rem; min-width: 4.5rem;
-    }
-    .node .id { font-weight: 700; color: var(--ink); }
-    .node .bar {
-      height: 6px; background: #0a0810; margin-top: 0.25rem; border: 1px solid var(--line);
-    }
-    .node .bar > i { display: block; height: 100%; background: var(--g); }
-    .pane.central .node .bar > i { background: var(--c); }
-    table.sc {
-      width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 0.5rem;
-    }
-    table.sc th, table.sc td { border: 1px solid var(--line); padding: 0.25rem 0.35rem; text-align: right; }
-    table.sc th { text-align: left; color: var(--dim); background: #16121e; }
+    .meters .v { font-family: var(--px); font-weight: 700; font-size: .95rem; }
+
     footer {
-      padding: 0.4rem 0.75rem; background: var(--panel); border-top: 2px solid var(--line);
+      padding: .35rem .7rem; background: var(--panel); border-top: 3px solid var(--line);
       color: var(--dim); font-size: 11px;
     }
-    #err { color: var(--bad); margin-left: 0.5rem; }
+    footer a { color: var(--g); }
   </style>
 </head>
 <body>
   <header>
-    <h1>gossip-<span>limit</span> twin</h1>
+    <h1>gossip-<em>limit</em> twin</h1>
     <button type="button" id="b-run">run</button>
-    <button type="button" id="b-step">step ×1</button>
-    <button type="button" id="b-step10">step ×10</button>
+    <button type="button" id="b-step">step</button>
+    <button type="button" id="b-step5">step×5</button>
     <button type="button" id="b-reset">reset</button>
     <span class="sep"></span>
     <button type="button" id="b-part">partition n3</button>
@@ -115,189 +101,432 @@
   </header>
 
   <div class="delta">
-    <div><div class="k">Δ allowed (g − c)</div><div class="v" id="d-allow">0</div></div>
-    <div><div class="k">Δ overshoot</div><div class="v" id="d-over">0</div></div>
+    <div><div class="k">Δ allowed g−c</div><div class="v" id="d-da">0</div></div>
+    <div><div class="k">Δ overshoot</div><div class="v" id="d-do">0</div></div>
     <div><div class="k">events left</div><div class="v" id="d-left">—</div></div>
     <div><div class="k">limit</div><div class="v gold" id="d-lim">10</div></div>
-    <div><div class="k">same LoadEvent stream</div><div class="v ok" style="font-size:0.85rem">identical inputs</div></div>
+    <div><div class="k">load</div><div class="v ok" style="font-size:.8rem">same LoadEvent stream</div></div>
   </div>
 
-  <div class="panes">
-    <section class="pane gossip">
-      <div class="pane-head">
-        <h2>Gossip (in-process mesh)</h2>
-        <span class="badge" id="g-status">—</span>
+  <div class="stage">
+    <section class="pane g">
+      <div class="pane-h">
+        <h2>Gossip mesh</h2>
+        <span class="badge" id="g-st">—</span>
       </div>
-      <div class="pane-body">
-        <div class="meters">
-          <div class="m"><div class="k">allowed</div><div class="v" id="g-all">0</div></div>
-          <div class="m"><div class="k">overshoot</div><div class="v" id="g-ov">0</div></div>
-          <div class="m"><div class="k">tick</div><div class="v" id="g-tk">0</div></div>
-        </div>
-        <div class="nodes" id="g-nodes"></div>
-        <pre class="log" id="g-log"></pre>
+      <div class="wrap"><canvas id="cg" width="420" height="240" aria-label="gossip pixel mesh"></canvas></div>
+      <div class="meters">
+        <div><div class="k">allowed</div><div class="v" id="g-a">0</div></div>
+        <div><div class="k">overshoot</div><div class="v" id="g-o">0</div></div>
+        <div><div class="k">tick</div><div class="v" id="g-t">0</div></div>
+        <div><div class="k">last</div><div class="v" id="g-l" style="font-size:.75rem">—</div></div>
       </div>
     </section>
-    <section class="pane central">
-      <div class="pane-head">
-        <h2>Central (Redis or memory)</h2>
-        <span class="badge" id="c-status">—</span>
+    <section class="pane c">
+      <div class="pane-h">
+        <h2>Central store</h2>
+        <span class="badge" id="c-st">—</span>
       </div>
-      <div class="pane-body">
-        <div class="meters">
-          <div class="m"><div class="k">allowed</div><div class="v gold" id="c-all">0</div></div>
-          <div class="m"><div class="k">overshoot</div><div class="v" id="c-ov">0</div></div>
-          <div class="m"><div class="k">store</div><div class="v" id="c-up">up</div></div>
-        </div>
-        <div id="c-counts"></div>
-        <pre class="log" id="c-log"></pre>
+      <div class="wrap"><canvas id="cc" width="420" height="240" aria-label="central pixel flow"></canvas></div>
+      <div class="meters">
+        <div><div class="k">allowed</div><div class="v gold" id="c-a">0</div></div>
+        <div><div class="k">overshoot</div><div class="v" id="c-o">0</div></div>
+        <div><div class="k">store</div><div class="v" id="c-u">up</div></div>
+        <div><div class="k">last</div><div class="v" id="c-l" style="font-size:.75rem">—</div></div>
       </div>
     </section>
   </div>
 
   <footer>
-    Server-authoritative twin · left Cluster · right CounterStore (real Redis when REDIS_URL set) ·
-    <a href="/docs/architecture.md" style="color:var(--g)">architecture</a>
-    · <span id="foot-note"></span>
+    Pixel twin · identical LoadEvents · left in-process gossip · right Redis/memory via server ·
+    <a href="/docs/sim.html">classic single sim</a> ·
+    <a href="/docs/architecture.md">architecture</a> ·
+    <span id="foot"></span>
   </footer>
 
   <script>
 (() => {
+  "use strict";
   const $ = (id) => document.getElementById(id);
-  const API = "";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ── tiny pixel engine ───────────────────────────────── */
+  const BW = 210, BH = 120, SCALE = 2;
+  function makeCtx(canvas) {
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    const buf = document.createElement("canvas");
+    buf.width = BW; buf.height = BH;
+    const g = buf.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    return { canvas, ctx, buf, g };
+  }
+  const G = makeCtx($("cg"));
+  const C = makeCtx($("cc"));
+
+  const COL = {
+    bg: "#0c0a12", panel: "#1a1424", dim: "#7a6a8a", ink: "#f2e8dc",
+    wire: "#3a8f84", gsp: "#7ec8ff", gw: "#d4b07a", gwHi: "#f0dcb0", gwDk: "#8a7048",
+    req: "#ffc94a", allow: "#ffc94a", deny: "#e07060", user: "#b8f090",
+    central: "#e8b84a", redis: "#c45c7a", cut: "#e07090",
+  };
+
+  const GLYPH = {
+    "0":"111101101101111","1":"010110010010111","2":"111001111100111","3":"111001111001111",
+    "4":"101101111001001","5":"111100111001111","6":"111100111101111","7":"111001010010010",
+    "8":"111101111101111","9":"111101111001111","n":"000000110101101","u":"000000101101111",
+    "A":"010101111101101","D":"110101101101110","G":"111100101101111","L":"100100100100111",
+    "E":"111100110100111","R":"110101110101101","S":"111100111001111","T":"111010010010010",
+    "O":"111101101101111","C":"111100100100111","F":"111100110100100","M":"101111111101101",
+    "P":"111101111100100","I":"111010010010111"," ":"000000000000000","-":"000000111000000",
+    ">":"100010001010100","+":"000010111010000",":":"000010000010000",".":"000000000000010",
+    "s":"000011110001110","e":"000111111100111","r":"000110101100100","t":"010111010010011",
+    "o":"000111101101111","a":"000011101111101","c":"000111100100111","l":"110010010010111",
+    "i":"010000010010010","x":"000101010101000","d":"001001011101011","w":"000101101111101",
+    "h":"100100110101101","k":"100101110101101","m":"000000111111101","p":"000110101110100",
+    "b":"100100110101110","y":"000101101011001","v":"000101101101010","f":"011010111010010",
+    "U":"101101101101111","N":"101111111111101",
+  };
+  function rect(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x|0,y|0,w|0,h|0); }
+  function pset(g, x, y, c) { rect(g, x, y, 1, 1, c); }
+  function blit(g, str, x, y, c) {
+    let ox = x;
+    for (const ch of String(str)) {
+      const bits = GLYPH[ch] || GLYPH["."] || "111101111101111";
+      for (let i = 0; i < 15; i++) {
+        if (bits[i] === "1") pset(g, ox + (i % 3), y + ((i / 3)|0), c);
+      }
+      ox += 4;
+    }
+  }
+  function line(g, x0, y0, x1, y1, c, thick) {
+    x0|=0;y0|=0;x1|=0;y1|=0;
+    let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;
+    for(;;){
+      pset(g,x0,y0,c); if(thick){pset(g,x0+1,y0,c);pset(g,x0,y0+1,c);}
+      if(x0===x1&&y0===y1)break;
+      const e2=2*err; if(e2>=dy){err+=dy;x0+=sx;} if(e2<=dx){err+=dx;y0+=sy;}
+    }
+  }
+
+  const LAYOUT = {
+    n1: { x: 48, y: 58 },
+    n2: { x: 128, y: 58 },
+    n3: { x: 88, y: 22 },
+  };
+  const USER = { x: 10, y: 50 };
+  const LB = { x: 28, y: 48 };
+  const REDIS = { x: 88, y: 40 }; // central pane only
+
+  function drawUser(g, lit) {
+    const c = lit ? COL.user : "#5a8a40";
+    rect(g, USER.x+3, USER.y+5, 5, 6, c);
+    rect(g, USER.x+4, USER.y+2, 3, 3, COL.user);
+    blit(g, "u1", USER.x+12, USER.y+4, COL.dim);
+  }
+  function drawLB(g, tag) {
+    rect(g, LB.x, LB.y, 14, 18, COL.panel);
+    rect(g, LB.x+1, LB.y+1, 12, 4, "#c0b0e0");
+    blit(g, tag || "RR", LB.x+2, LB.y+2, COL.panel);
+    blit(g, "LB", LB.x+3, LB.y+20, COL.dim);
+  }
+  function drawGw(g, id, pos, fl, local, lim, accent) {
+    const body = fl || COL.gw;
+    rect(g, pos.x+2, pos.y+18, 22, 2, "#06040a");
+    rect(g, pos.x, pos.y+2, 24, 16, body);
+    rect(g, pos.x+1, pos.y+3, 22, 2, COL.gwHi);
+    for (let i=0;i<3;i++) rect(g, pos.x+3+i*7, pos.y+8, 5, 7, COL.gwDk);
+    rect(g, pos.x+10, pos.y, 3, 3, accent || COL.gsp);
+    rect(g, pos.x+4, pos.y+20, 16, 7, COL.panel);
+    blit(g, id, pos.x+5, pos.y+21, COL.ink);
+    // local bar
+    rect(g, pos.x, pos.y+28, 24, 3, "#06040a");
+    const w = Math.max(0, Math.min(24, ((local / lim) * 24)|0));
+    rect(g, pos.x, pos.y+28, w, 3, accent || COL.gsp);
+    blit(g, "L"+local, pos.x, pos.y+32, COL.dim);
+  }
+  function drawRedis(g, up, count, lim) {
+    const c = up ? COL.central : COL.deny;
+    rect(g, REDIS.x, REDIS.y, 40, 28, COL.panel);
+    rect(g, REDIS.x+2, REDIS.y+2, 36, 8, c);
+    blit(g, up ? "REDIS" : "DOWN", REDIS.x+4, REDIS.y+3, COL.panel);
+    blit(g, "u1="+count, REDIS.x+4, REDIS.y+14, COL.ink);
+    rect(g, REDIS.x+2, REDIS.y+22, 36, 3, "#06040a");
+    rect(g, REDIS.x+2, REDIS.y+22, Math.min(36, ((count/lim)*36)|0), 3, c);
+  }
+
+  /* packets: {pane:'g'|'c', kind, x,y,tx,ty,life,max,ok?} */
+  let packets = [];
+  let flashG = {}, flashC = {};
+  let edgeGlow = new Map(); // "a|b" -> frames
+  let shakeG = 0, shakeC = 0;
+
+  function spawnReq(pane, from, to, kind, extra) {
+    packets.push({
+      pane, kind: kind || "req",
+      x: from.x, y: from.y, tx: to.x, ty: to.y,
+      life: 0, max: reduce ? 5 : 12,
+      ...extra,
+    });
+  }
+
+  function animatePackets() {
+    for (const p of packets) {
+      p.life++;
+      const t = Math.min(1, p.life / p.max);
+      const e = t * t * (3 - 2 * t);
+      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 10 : Math.sin(t * Math.PI) * 4;
+      p.cx = p.x + (p.tx - p.x) * e;
+      p.cy = p.y + (p.ty - p.y) * e - lift;
+    }
+    packets = packets.filter((p) => p.life <= p.max);
+    for (const m of [flashG, flashC]) {
+      for (const k of Object.keys(m)) {
+        m[k].t--;
+        if (m[k].t <= 0) delete m[k];
+      }
+    }
+    for (const [k, v] of edgeGlow) {
+      if (v <= 1) edgeGlow.delete(k); else edgeGlow.set(k, v - 1);
+    }
+    if (shakeG > 0) shakeG--;
+    if (shakeC > 0) shakeC--;
+  }
+
+  function drawPackets(g, pane) {
+    for (const p of packets) {
+      if (p.pane !== pane) continue;
+      const x = p.cx|0, y = p.cy|0;
+      if (p.kind === "req") {
+        rect(g, x, y, 5, 5, COL.req);
+        pset(g, x+2, y+2, COL.ink);
+      } else if (p.kind === "gsp") {
+        rect(g, x, y, 7, 7, COL.gsp);
+        blit(g, "G", x+1, y+1, COL.panel);
+      } else if (p.kind === "dec") {
+        rect(g, x, y, 7, 7, p.ok ? COL.allow : COL.deny);
+        blit(g, p.ok ? "A" : "D", x+1, y+1, COL.panel);
+      }
+    }
+  }
+
+  let snap = null;
+  let lastG = "—", lastC = "—";
+
+  function localsFromSnap() {
+    const map = { n1: 0, n2: 0, n3: 0 };
+    if (!snap?.gossip?.status?.nodes) return map;
+    for (const n of snap.gossip.status.nodes) {
+      map[n.id] = n.local?.u1 ?? 0;
+    }
+    return map;
+  }
+
+  function paintGossip() {
+    const { g, ctx, buf, canvas } = G;
+    rect(g, 0, 0, BW, BH, COL.bg);
+    blit(g, "GOSSIP", 4, 4, COL.gsp);
+    blit(g, "FLEET", 80, 4, COL.gw);
+    drawUser(g, true);
+    drawLB(g, "RR");
+    line(g, USER.x+10, USER.y+8, LB.x, LB.y+8, COL.req, true);
+    blit(g, ">", LB.x-6, LB.y+4, COL.req);
+
+    const locs = localsFromSnap();
+    const lim = snap?.limit ?? 10;
+    const live = new Set(snap?.gossip?.status?.liveNodes ?? ["n1","n2","n3"]);
+    const iso = snap?.gossip?.status?.isolated;
+
+    // wires
+    const pairs = [["n1","n2"],["n2","n3"],["n3","n1"]];
+    for (const [a,b] of pairs) {
+      if (!live.has(a) || !live.has(b)) continue;
+      const pa = LAYOUT[a], pb = LAYOUT[b];
+      const key = a < b ? a+"|"+b : b+"|"+a;
+      const hot = edgeGlow.has(key);
+      const cut = iso && (iso === a || iso === b);
+      line(g, pa.x+12, pa.y+10, pb.x+12, pb.y+10, cut ? COL.cut : (hot ? COL.gsp : COL.wire), true);
+    }
+
+    for (const id of ["n1","n2","n3"]) {
+      if (!live.has(id)) continue;
+      const pos = { ...LAYOUT[id] };
+      if (iso === id) { pos.x += 8; pos.y -= 6; }
+      const fl = flashG[id]?.c;
+      drawGw(g, id, pos, fl, locs[id]||0, lim, COL.gsp);
+      // arrows from LB
+      line(g, LB.x+14, LB.y+8, pos.x, pos.y+10, "#4a3c20", false);
+    }
+
+    drawPackets(g, "g");
+    blit(g, "fanout push on tick", 4, BH-8, COL.dim);
+
+    ctx.save();
+    if (shakeG) ctx.translate((Math.random()*2-1)*shakeG, (Math.random()*2-1)*shakeG);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function paintCentral() {
+    const { g, ctx, buf, canvas } = C;
+    rect(g, 0, 0, BW, BH, COL.bg);
+    blit(g, "CENTRAL", 4, 4, COL.central);
+    blit(g, "SHARED", 80, 4, COL.dim);
+    drawUser(g, true);
+    drawLB(g, "RR");
+    line(g, USER.x+10, USER.y+8, LB.x, LB.y+8, COL.req, true);
+
+    const lim = snap?.limit ?? 10;
+    const up = snap?.storeUp !== false;
+    const count = snap?.central?.counts?.u1 ?? 0;
+    drawRedis(g, up, count, lim);
+
+    // edges as thin clients into redis
+    for (const id of ["n1","n2","n3"]) {
+      const pos = LAYOUT[id];
+      const fl = flashC[id]?.c;
+      drawGw(g, id, pos, fl, 0, lim, COL.central);
+      line(g, pos.x+12, pos.y+8, REDIS.x+8, REDIS.y+14, up ? COL.central : COL.cut, false);
+    }
+    line(g, LB.x+14, LB.y+8, REDIS.x, REDIS.y+10, COL.req, true);
+    blit(g, ">", REDIS.x-8, REDIS.y+6, COL.req);
+
+    drawPackets(g, "c");
+    blit(g, up ? "atomic incr in store" : "FAIL-CLOSED", 4, BH-8, up ? COL.dim : COL.deny);
+
+    ctx.save();
+    if (shakeC) ctx.translate((Math.random()*2-1)*shakeC, (Math.random()*2-1)*shakeC);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function frame() {
+    animatePackets();
+    paintGossip();
+    paintCentral();
+    requestAnimationFrame(frame);
+  }
+
+  /* ── API ─────────────────────────────────────────────── */
   let running = false;
   let limit = 10;
   let storeUp = true;
-  const gLog = [];
-  const cLog = [];
 
-  async function api(path, opts = {}) {
-    const r = await fetch(API + path, {
-      method: opts.method ?? (opts.body ? "POST" : "GET"),
-      headers: opts.body ? { "content-type": "application/json" } : undefined,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+  async function api(path, body) {
+    const r = await fetch(path, {
+      method: body !== undefined ? "POST" : "GET",
+      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;
   }
 
-  function pushLog(side, line) {
-    const arr = side === "g" ? gLog : cLog;
-    arr.unshift(line);
-    if (arr.length > 12) arr.pop();
-    $(side === "g" ? "g-log" : "c-log").textContent = arr.join("\n");
-  }
-
-  function renderSnap(snap) {
-    limit = snap.limit;
+  function renderMeters(s) {
+    snap = s;
+    limit = s.limit;
     $("d-lim").textContent = String(limit);
-    $("backend").textContent = snap.backend;
-    $("d-left").textContent = String(snap.remaining);
-    const ga = snap.gossip.allowed;
-    const ca = snap.central.allowed;
-    $("g-all").textContent = String(ga);
-    $("c-all").textContent = String(ca);
-    const go = Math.max(0, ga - limit);
-    const co = Math.max(0, ca - limit);
-    $("g-ov").textContent = String(go);
-    $("c-ov").textContent = String(co);
-    $("g-ov").className = "v" + (go ? " warn" : "");
-    $("c-ov").className = "v" + (co ? " warn" : "");
-    $("d-allow").textContent = String(ga - ca);
-    $("d-allow").className = "v" + (ga - ca > 0 ? " warn" : " ok");
-    $("d-over").textContent = String(go - co);
-    $("g-tk").textContent = String(snap.gossip.status.currentTick);
-    const iso = snap.gossip.status.isolated;
-    $("g-status").textContent = iso ? "cut " + iso : "mesh " + snap.gossip.status.liveNodes.join(",");
-    $("g-status").className = "badge" + (iso ? " warn" : "");
-    storeUp = snap.storeUp;
-    $("c-up").textContent = storeUp ? "up" : "DOWN";
-    $("c-up").className = "v" + (storeUp ? " ok" : " warn");
-    $("c-status").textContent = snap.backend + (storeUp ? "" : " · fail-closed");
+    $("backend").textContent = s.backend;
+    $("d-left").textContent = String(s.remaining);
+    const ga = s.gossip.allowed, ca = s.central.allowed;
+    $("g-a").textContent = String(ga);
+    $("c-a").textContent = String(ca);
+    const go = Math.max(0, ga - limit), co = Math.max(0, ca - limit);
+    $("g-o").textContent = String(go);
+    $("c-o").textContent = String(co);
+    $("g-o").style.color = go ? "var(--bad)" : "";
+    $("c-o").style.color = co ? "var(--bad)" : "";
+    $("d-da").textContent = String(ga - ca);
+    $("d-da").className = "v" + (ga - ca > 0 ? " hi" : " ok");
+    $("d-do").textContent = String(go - co);
+    $("g-t").textContent = String(s.gossip.status.currentTick);
+    const iso = s.gossip.status.isolated;
+    $("g-st").textContent = iso ? "cut " + iso : s.gossip.status.liveNodes.join(",");
+    storeUp = s.storeUp;
+    $("c-u").textContent = storeUp ? "up" : "DOWN";
+    $("c-u").style.color = storeUp ? "var(--g)" : "var(--bad)";
+    $("c-st").textContent = s.backend + (storeUp ? "" : " fail-closed");
     $("b-store").classList.toggle("on", storeUp);
     $("b-store").textContent = storeUp ? "store up" : "store DOWN";
+    $("g-l").textContent = lastG;
+    $("c-l").textContent = lastC;
+    $("foot").textContent =
+      s.backend === "redis" ? "live Redis" : "memory — docker compose up -d && npm run dev:redis";
+  }
 
-    // gossip nodes
-    const host = $("g-nodes");
-    host.innerHTML = "";
-    for (const n of snap.gossip.status.nodes) {
-      const local = n.local.u1 ?? 0;
-      const div = document.createElement("div");
-      div.className = "node";
-      const pct = Math.min(100, (local / limit) * 100);
-      div.innerHTML = `<div class="id">${n.id}</div><div>L ${local}</div><div class="bar"><i style="width:${pct}%"></i></div>`;
-      host.appendChild(div);
-    }
+  function vizStep(step) {
+    const e = step.event;
+    const gPos = LAYOUT[e.nodeId] || LAYOUT.n1;
+    // shared: user → LB
+    spawnReq("g", { x: USER.x+6, y: USER.y+6 }, { x: LB.x+4, y: LB.y+8 }, "req");
+    spawnReq("c", { x: USER.x+6, y: USER.y+6 }, { x: LB.x+4, y: LB.y+8 }, "req");
+    // LB → target edge
+    setTimeout(() => {
+      spawnReq("g", { x: LB.x+12, y: LB.y+8 }, { x: gPos.x+8, y: gPos.y+8 }, "req");
+      spawnReq("c", { x: LB.x+12, y: LB.y+8 }, { x: gPos.x+8, y: gPos.y+8 }, "req");
+      // then to redis on central
+      setTimeout(() => {
+        spawnReq("c", { x: gPos.x+12, y: gPos.y+8 }, { x: REDIS.x+10, y: REDIS.y+12 }, "req");
+      }, reduce ? 40 : 100);
+    }, reduce ? 40 : 100);
 
-    // central counts
-    const counts = snap.central.counts || {};
-    const keys = Object.keys(counts);
-    let html = '<table class="sc"><thead><tr><th>user</th><th>global count</th></tr></thead><tbody>';
-    if (!keys.length) html += '<tr><td colspan="2" style="text-align:left;color:var(--dim)">empty</td></tr>';
-    for (const u of keys.sort()) {
-      html += `<tr><td style="text-align:left">${u}</td><td>${counts[u]}</td></tr>`;
-    }
-    html += "</tbody></table>";
-    $("c-counts").innerHTML = html;
-    $("foot-note").textContent =
-      snap.backend === "redis"
-        ? "live Redis counter"
-        : "memory store — docker compose up -d && REDIS_URL=… npm run dev";
+    // decisions
+    const delay = reduce ? 120 : 280;
+    setTimeout(() => {
+      flashG[e.nodeId] = { c: step.gossip.allowed ? COL.allow : COL.deny, t: 14 };
+      flashC[e.nodeId] = { c: step.central.allowed ? COL.allow : COL.deny, t: 14 };
+      if (step.gossip.allowed) shakeG = 2;
+      if (step.central.allowed) shakeC = 2;
+      spawnReq("g", { x: gPos.x+10, y: gPos.y-2 }, { x: gPos.x+10, y: gPos.y-14 }, "dec", { ok: step.gossip.allowed });
+      spawnReq("c", { x: REDIS.x+16, y: REDIS.y-2 }, { x: REDIS.x+16, y: REDIS.y-12 }, "dec", { ok: step.central.allowed });
+      lastG = (step.gossip.allowed ? "ALLOW" : "DENY") + " " + e.nodeId + " e" + step.gossip.estimate;
+      lastC = (step.central.allowed ? "ALLOW" : "DENY") + " e" + step.central.estimate;
+      // gossip fanout viz: pulse ring edges from target
+      if (step.gossip.allowed || true) {
+        for (const other of ["n1","n2","n3"]) {
+          if (other === e.nodeId) continue;
+          const a = e.nodeId, b = other;
+          const key = a < b ? a+"|"+b : b+"|"+a;
+          edgeGlow.set(key, 18);
+          const pa = LAYOUT[a], pb = LAYOUT[b];
+          spawnReq("g", { x: pa.x+12, y: pa.y+8 }, { x: pb.x+12, y: pb.y+8 }, "gsp");
+        }
+      }
+    }, delay);
+  }
+
+  async function onSteps(data) {
+    for (const s of data.steps || []) vizStep(s);
+    if (data.snapshot) renderMeters(data.snapshot);
   }
 
   async function refresh() {
     try {
       $("err").textContent = "";
-      const snap = await api("/api/snapshot");
-      renderSnap(snap);
+      renderMeters(await api("/api/snapshot"));
     } catch (e) {
       $("err").textContent = String(e.message || e);
     }
   }
 
-  async function onSteps(data) {
-    for (const s of data.steps || []) {
-      const e = s.event;
-      pushLog(
-        "g",
-        `${e.t} ${e.userId}@${e.nodeId} → ${s.gossip.allowed ? "ALLOW" : "DENY"} e${s.gossip.estimate}`,
-      );
-      pushLog(
-        "c",
-        `${e.t} ${e.userId}@${e.nodeId} → ${s.central.allowed ? "ALLOW" : "DENY"} e${s.central.estimate}`,
-      );
-    }
-    if (data.snapshot) renderSnap(data.snapshot);
-  }
-
   $("b-reset").onclick = async () => {
-    running = false;
-    $("b-run").classList.remove("on");
-    $("b-run").textContent = "run";
-    gLog.length = 0;
-    cLog.length = 0;
-    $("g-log").textContent = "";
-    $("c-log").textContent = "";
-    const snap = await api("/api/reset", { body: { storeUp: true } });
-    renderSnap(snap);
+    running = false; $("b-run").classList.remove("on"); $("b-run").textContent = "run";
+    packets = []; flashG = {}; flashC = {}; edgeGlow.clear();
+    renderMeters(await api("/api/reset", { storeUp: true }));
   };
-
-  $("b-step").onclick = async () => {
-    const data = await api("/api/step", { body: { n: 1 } });
-    await onSteps(data);
-  };
-  $("b-step10").onclick = async () => {
-    const data = await api("/api/step", { body: { n: 10 } });
-    await onSteps(data);
-  };
-
+  $("b-step").onclick = async () => onSteps(await api("/api/step", { n: 1 }));
+  $("b-step5").onclick = async () => onSteps(await api("/api/step", { n: 5 }));
   $("b-run").onclick = async () => {
     running = !running;
     $("b-run").classList.toggle("on", running);
     $("b-run").textContent = running ? "pause" : "run";
     while (running) {
-      const data = await api("/api/step", { body: { n: 1 } });
+      const data = await api("/api/step", { n: 1 });
       await onSteps(data);
       if (!data.steps?.length) {
         running = false;
@@ -305,44 +534,33 @@
         $("b-run").textContent = "run";
         break;
       }
-      await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, reduce ? 80 : 200));
     }
   };
-
-  $("b-part").onclick = async () => {
-    const snap = await api("/api/gossip/partition", { body: { isolate: "n3" } });
-    renderSnap(snap);
-  };
+  $("b-part").onclick = async () => renderMeters(await api("/api/gossip/partition", { isolate: "n3" }));
   $("b-heal").onclick = async () => {
-    const snap = await api("/api/gossip/heal", { method: "POST", body: {} });
-    renderSnap(snap);
-  };
-  $("b-kill").onclick = async () => {
-    const snap = await api("/api/gossip/kill", { body: { nodeId: "n2" } });
-    renderSnap(snap);
-  };
-  $("b-store").onclick = async () => {
-    storeUp = !storeUp;
-    await api("/api/store", { body: { up: storeUp } });
+    await fetch("/api/gossip/heal", { method: "POST" });
     await refresh();
   };
-
+  $("b-kill").onclick = async () => renderMeters(await api("/api/gossip/kill", { nodeId: "n2" }));
+  $("b-store").onclick = async () => {
+    storeUp = !storeUp;
+    await api("/api/store", { up: storeUp });
+    await refresh();
+  };
   $("b-compare").onclick = async () => {
     running = false;
     $("b-run").textContent = "run";
-    const { scenarios, backend } = await api("/api/compare", { body: {} });
-    let msg = `full compare (${backend})\n`;
-    for (const s of scenarios) {
-      msg += `${s.scenario}: gossip=${s.gossipAllowed} central=${s.centralAllowed} limit=${s.limit}\n`;
-    }
-    pushLog("g", msg.trim());
-    pushLog("c", msg.trim());
+    const { scenarios, backend } = await api("/api/compare", {});
+    lastG = scenarios.map((s) => s.scenario + " g=" + s.gossipAllowed).join(" · ");
+    lastC = scenarios.map((s) => s.scenario + " c=" + s.centralAllowed).join(" · ");
     await refresh();
   };
 
   refresh().catch((e) => {
-    $("err").textContent = "API down — run: npm run dev  (" + e.message + ")";
+    $("err").textContent = "start server: npm run dev:redis — " + e.message;
   });
+  requestAnimationFrame(frame);
 })();
   </script>
 </body>
