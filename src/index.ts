@@ -2,10 +2,17 @@ export { Cluster, init } from "./cluster.js";
 export { Network } from "./network.js";
 export { Node } from "./node.js";
 export { Oracle } from "./oracle.js";
-export { CentralLimiter, CentralStore } from "./central.js";
+export { CentralLimiter } from "./central.js";
 export type { CentralFailureMode, CentralLimiterOptions } from "./central.js";
+export { MemoryCounterStore, CentralStore } from "./memory-store.js";
+export { RedisCounterStore, createCounterStoreFromEnv } from "./redis-store.js";
+export type { CounterStore, IncrementResult } from "./store.js";
 export { GossipLimiter } from "./gossip-limiter.js";
 export type { Limiter, LimiterKind } from "./limiter.js";
+export { buildLoadSchedule } from "./load-schedule.js";
+export type { LoadEvent, ScheduleOptions } from "./load-schedule.js";
+export { TwinEngine } from "./twin-engine.js";
+export type { TwinConfig, TwinRunSummary, TwinStepResult } from "./twin-engine.js";
 export type {
   ClusterConfig,
   ClusterStatus,

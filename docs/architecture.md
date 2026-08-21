@@ -11,9 +11,11 @@ Related: [SPEC.md](../SPEC.md) · [README.md](../README.md) · [CONTEXT.md](../C
 | Path | Reality |
 |------|---------|
 | Gossip fleet (Node / Network / Cluster) | **In-process network simulation** — implemented |
-| `Limiter` seam + in-process central Map | **Implemented** (`CentralStore` / `CentralLimiter`) — Redis-*style* semantics |
-| **Real Redis** central backend | **Target** (grill-locked) — `REDIS_URL` + Docker Compose; atomic admit |
-| Dual-pane UI, shared client event stream, server-authoritative compare | **Target** (grill-locked) — thin front-end; left gossip / right Redis |
+| `Limiter` seam + `CounterStore` port | **Implemented** |
+| Memory central adapter | **Implemented** (tests / offline fallback) |
+| **Real Redis** central backend | **Implemented** — `RedisCounterStore` + Lua admit + `docker-compose.yml` |
+| Shared `LoadEvent` + `TwinEngine` | **Implemented** |
+| Dual-pane UI + dev server | **Implemented** — `npm run dev` · `docs/sim-dual.html` |
 | Multi-host gossip transport | **Out of scope** |
 
 ---
@@ -669,10 +671,11 @@ Use **[architecture-viewer.html](./architecture-viewer.html)** for pan/zoom.
 - [x] Oracle one-way §3.8  
 - [x] `Limiter` + `GossipLimiter` + in-memory `CentralLimiter`  
 - [x] `npm run compare` behavioral asserts  
-- [ ] Redis adapter + Compose + `REDIS_URL`  
-- [ ] Atomic Lua admit  
-- [ ] Server-authoritative shared `LoadEvent` stream  
-- [ ] Dual-pane UI bound to server (replace single-canvas mode toggle as primary)  
-- [ ] `npm run verify` gates for Redis path (or explicit skip)
+- [x] Redis adapter + Compose + `REDIS_URL`  
+- [x] Atomic Lua admit  
+- [x] Server-authoritative shared `LoadEvent` stream (`TwinEngine`)  
+- [x] Dual-pane UI bound to server (`sim-dual.html` + `npm run dev`)  
+- [x] `compare` uses Redis when URL set; memory fallback labeled  
+- [ ] CI job with Redis service (optional hardening)
 
 Architecture is satisfied for **gossip MVP + compare seam** when SPEC kill-gates and `compare` pass. **Real Redis + twin UI** are grill-locked targets, not yet completion criteria for the original portfolio MVP alone.

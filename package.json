@@ -10,11 +10,17 @@
     "test": "vitest run",
     "demo": "tsx scripts/demo.ts",
     "compare": "tsx scripts/compare.ts",
+    "compare:redis": "REDIS_URL=redis://127.0.0.1:6379 tsx scripts/compare.ts",
+    "dev": "tsx scripts/dev-server.ts",
+    "dev:redis": "REDIS_URL=redis://127.0.0.1:6379 tsx scripts/dev-server.ts",
     "bench": "node --expose-gc --import tsx scripts/bench.ts",
     "verify": "npm test && npm run demo && npm run compare"
   },
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "redis": "^4.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

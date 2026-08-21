@@ -34,25 +34,32 @@ In-process **network simulation** (not a multi-host deployment): each gateway no
 | Sticky sessions + local limit | Easy, uneven load, weak if clients spread |
 | **Gossip approximate quota** | Soft abuse throttle at many edges; no central hot key; AP-flavored |
 
-### Comparative analysis (in-repo)
+### Comparative analysis (gossip vs Redis)
 
-Same fixed load against **gossip** vs an **in-process Redis-style counter** (not a real Redis deploy):
+- **Gossip fleet:** in-process network simulation (unchanged).
+- **Central path:** real **Redis** when `REDIS_URL` is set (atomic Lua admit); **memory** only as offline/test fallback.
 
 ```bash
-npm run compare
+docker compose up -d          # Redis on :6379
+cp .env.example .env          # optional
+npm run compare:redis         # side-by-side table against Redis
+npm run dev:redis             # twin API + UI
+# open http://127.0.0.1:8787/docs/sim-dual.html
 ```
 
-| Concept | Gossip | Central (simulated) |
-|---------|--------|---------------------|
+Without Redis, `npm run compare` / `npm run dev` still work on **memory** and print that clearly.
+
+| Concept | Gossip | Central (Redis) |
+|---------|--------|-----------------|
 | Global exactness | Approximate; overshoot OK | `allowed ≤ limit` while store up |
-| Shared hot key | No | Yes (one counter map) |
-| Partition | Components **over-allow** | Irrelevant to total (one store) |
-| Store / dependency down | Admits continue | **Fail-closed** denies (default) |
-| Node death | Counts expire via TTL; can under-count | Survives if store survives |
+| Shared hot key | No | Yes |
+| Partition | Components **over-allow** | Total unchanged if Redis up |
+| Store down | Admits continue | **Fail-closed** denies |
+| Node death | TTL drops peer counts | Counter lives in Redis |
 
-Library seam: `Limiter` + `GossipLimiter` + `CentralLimiter` / `CentralStore`.
+Seam: `Limiter` · `GossipLimiter` · `CentralLimiter` · `CounterStore` (`MemoryCounterStore` | `RedisCounterStore`) · `TwinEngine` (shared `LoadEvent` stream).
 
-Sim UI: mode **gossip | central** (see `docs/sim.html`).
+UIs: teaching lab [`docs/sim.html`](./docs/sim.html) · twin compare [`docs/sim-dual.html`](./docs/sim-dual.html) (via `npm run dev`).
 
 ## Quickstart
 
@@ -61,8 +68,10 @@ npm install
 npm run verify   # tests + demo + compare; must be green before resume claims
 npm test         # vitest kill-gates + central compare unit tests
 npm run demo     # mesh vs partition overshoot table
-npm run compare  # gossip vs central tradeoff table
-npm run bench    # in-process ops/s + heap snapshot → docs/bench.md
+npm run compare       # gossip vs central (memory if no REDIS_URL)
+npm run compare:redis # requires docker compose Redis
+npm run dev:redis     # twin server + sim-dual UI
+npm run bench         # in-process ops/s → docs/bench.md
 ```
 
 Open the visual mesh sim in a browser:
