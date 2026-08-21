@@ -6,31 +6,78 @@ Gossip edges keep local counts and push them to peers. Admission uses a local es
 
 This is a systems-design / teaching sim, not production rate limiting.
 
+## Architecture
+
+```text
+  clients
+     │
+     ▼
+  LoadBalancer  (rr | random | sticky)     ← no quota state
+     │
+     ├──────────────────────┐
+     ▼                      ▼
+  Gossip path            Central path
+  ───────────            ────────────
+  edge node              edge node (entry only)
+  local + peer estimate  atomic INCR on store
+  fanout push gossip     Redis or memory
+  over-allow if cut      fail-closed if store down
+     │                      │
+     └──────── same LoadEvents ────────┘
+                    │
+                    ▼
+         compare: allow / deny / overshoot / cost
+```
+
+| Piece | Role |
+|-------|------|
+| LoadBalancer | Picks edge; holds no counters |
+| GossipLimiter | Admit from local + fresh peer views |
+| CentralLimiter | Admit via `CounterStore` (Redis Lua / memory) |
+| TwinEngine / LiveWorld | One event stream → both paths |
+| Network / Cluster | In-process mesh, partition, heal, kill |
+
+More detail: [docs/architecture.md](./docs/architecture.md)
+
+## Compare results
+
+Params: **3 nodes · limit L=10 · N=200 requests · LB=random · seed `0x90551b`**  
+Overshoot = Σ per user max(0, allows − L).
+
+| Scenario | Gossip | Central | What it shows |
+|----------|--------|---------|----------------|
+| Mesh / uniform | overshoot **0** | overshoot **0** | Baseline under same load |
+| Hot-key 80% | overshoot **0** | overshoot **0** | Skewed traffic, still capped on central |
+| **Partition → heal** | allow 20, **overshoot 10** (during cut; 0 after) | allow 10, **overshoot 0** | Gossip over-admits while split |
+| **Store down** | still admits | **allow 0** | Central unavailable → deny all |
+| Slow store 25ms | p99 ~0 | p99 **~26ms** | Store latency hits central only |
+
+**Cost (mesh):** ~6 gossip messages / admit vs **1** store op / admit.
+
+**Multi-seed (R=5), partition-heal:** gossip overshoot 9.8 [9,10] · central 0 [0,0].
+
+Full tables: [docs/compare-results.md](./docs/compare-results.md) · re-run: `npm run compare -- --requests 200 --seeds 5`
+
+## Microbench (in-process ops/s)
+
+Single-process TypeScript cost of the cluster facade — **not** multi-host latency or Redis QPS. Snapshot: [docs/bench.md](./docs/bench.md).
+
+| Workload | mean | ops/s |
+|----------|------|------:|
+| `request` (3 nodes, 1 user) | ~114 ns | ~8.8M |
+| `request` (51 nodes, 1000 users) | ~196 ns | ~5.1M |
+| `tick` gossip round (3 nodes) | ~3.5 µs | ~282k |
+| `tick` (51 nodes, 1000 users) | ~13 ms | ~76 |
+| demo-mesh scenario (30 req + ticks) | ~129 µs | ~7.8k |
+
+Admission is cheap; **gossip tick** dominates as nodes × user maps grow. Re-run: `npm run bench`.
+
 ## Docs
 
-- [docs/sim-dual.html](./docs/sim-dual.html) — live twin UI (gossip vs central)
-- [docs/sim.html](./docs/sim.html) — classic gossip mesh lab
-- [docs/compare-results.md](./docs/compare-results.md) — scenario results
-- [docs/architecture.md](./docs/architecture.md) — design notes
-- [docs/bench.md](./docs/bench.md) — in-process ops/s snapshot
+- [docs/sim-dual.html](./docs/sim-dual.html) — live twin UI  
+- [docs/sim.html](./docs/sim.html) — classic mesh lab  
+- [docs/compare-results.md](./docs/compare-results.md) · [docs/bench.md](./docs/bench.md) · [docs/architecture.md](./docs/architecture.md)  
 - [SPEC.md](./SPEC.md) · [CONTEXT.md](./CONTEXT.md)
-
-## Results (short)
-
-Params: 3 nodes, limit 10, 200 requests, random LB.
-
-| Scenario | Gossip | Central |
-|----------|--------|---------|
-| Healthy mesh | Overshoot 0 | Overshoot 0 |
-| Partition then heal | Overshoot ~10 during cut, 0 after | Overshoot 0 |
-| Store down | Still admits | Allow 0 (fail-closed) |
-| Slow store 25ms | Fast admit | p99 ~25ms+ |
-
-Overshoot is per-user: sum of max(0, allows − limit), not total allows − limit.
-
-Cost under mesh load is roughly several gossip messages per admit vs one store op per admit on the central path.
-
-Full tables: [docs/compare-results.md](./docs/compare-results.md).
 
 ## Quickstart
 
