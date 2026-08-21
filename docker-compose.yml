@@ -1,9 +1,21 @@
-# Optional — requires Docker Compose v2 plugin (`docker compose version`).
-# If you see: unknown command: docker compose
-# use instead:  npm run redis:up
+# Redis for the central CounterStore (real shared counter).
+#
+#   docker compose up -d
+#   export REDIS_URL=redis://127.0.0.1:6379
+#   npm run compare:redis
+#   npm run dev:redis
+#   docker compose down
+#
+# Prerequisites:
+#   - Docker Engine running (docker ps works)
+#   - Compose v2 (`docker compose version`)
+#   - Permission on /var/run/docker.sock (user in `docker` group)
+#
+# Fallback if Compose/engine unavailable: npm run redis:up
 services:
   redis:
     image: redis:7-alpine
+    container_name: gossip-limit-redis
     ports:
       - "6379:6379"
     command: ["redis-server", "--save", "", "--appendonly", "no"]

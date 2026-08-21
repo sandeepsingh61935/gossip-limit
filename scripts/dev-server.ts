@@ -251,7 +251,8 @@ async function main(): Promise<void> {
     console.log(`  UI     http://127.0.0.1:${PORT}/docs/sim-dual.html`);
     console.log(`  store  backend=${store.backend} up=${store.isUp()}`);
     if (store.backend === "memory") {
-      console.log("  tip    docker compose up -d && REDIS_URL=redis://127.0.0.1:6379 npm run dev");
+      console.log("  tip    docker compose up -d && npm run dev:redis");
+      console.log("  or      npm run redis:up && npm run dev:redis");
     }
   });
 }

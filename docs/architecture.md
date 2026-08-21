@@ -13,7 +13,7 @@ Related: [SPEC.md](../SPEC.md) · [README.md](../README.md) · [CONTEXT.md](../C
 | Gossip fleet (Node / Network / Cluster) | **In-process network simulation** — implemented |
 | `Limiter` seam + `CounterStore` port | **Implemented** |
 | Memory central adapter | **Implemented** (tests / offline fallback) |
-| **Real Redis** central backend | **Implemented** — `RedisCounterStore` + Lua admit + `docker-compose.yml` |
+| **Real Redis** central backend | **Implemented** — `RedisCounterStore` + Lua admit · primary: `docker compose up -d` · fallback: `npm run redis:up` |
 | Shared `LoadEvent` + `TwinEngine` | **Implemented** |
 | Dual-pane UI + dev server | **Implemented** — `npm run dev` · `docs/sim-dual.html` |
 | Multi-host gossip transport | **Out of scope** |
@@ -111,10 +111,10 @@ flowchart LR
     TS --> HEAP
   end
 
-  subgraph TARGET["Grill target"]
+  subgraph TARGET["With Docker + Redis"]
     TS2["TypeScript process"]
     HEAP2["Cluster in heap"]
-    R[("Redis container")]
+    R[("Redis via Compose")]
     UI["Browser dual-pane"]
     TS2 --> HEAP2
     TS2 --> R

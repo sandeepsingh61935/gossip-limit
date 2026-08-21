@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
-# Start Redis without requiring `docker compose` plugin.
+# Fallback Redis starter when `docker compose` is unavailable.
+# Preferred: docker compose up -d
 set -euo pipefail
 NAME="${REDIS_CONTAINER_NAME:-gossip-limit-redis}"
 IMAGE="${REDIS_IMAGE:-docker.io/redis:7-alpine}"
 PORT="${REDIS_PORT:-6379}"
 
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  if docker info >/dev/null 2>&1; then
+    echo "tip: prefer  docker compose up -d  (Compose detected)"
+  fi
+fi
+
 run() {
-  if command -v podman >/dev/null 2>&1; then
+  # Prefer docker engine when the daemon is reachable; else podman.
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    echo "using docker"
+    docker "$@"
+  elif command -v podman >/dev/null 2>&1; then
     echo "using podman"
     podman "$@"
   elif command -v docker >/dev/null 2>&1; then
-    echo "using docker"
-    docker "$@"
+    echo "docker CLI present but daemon not reachable; try: sudo systemctl start docker" >&2
+    echo "or: sudo usermod -aG docker \\$USER && newgrp docker" >&2
+    exit 1
   else
-    echo "need podman or docker" >&2
+    echo "need docker or podman" >&2
     exit 1
   fi
 }

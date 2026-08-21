@@ -40,18 +40,25 @@ In-process **network simulation** (not a multi-host deployment): each gateway no
 - **Central path:** real **Redis** when `REDIS_URL` is set (atomic Lua admit); **memory** only as offline/test fallback.
 
 ```bash
-npm run redis:up              # podman/docker run Redis :6379 (no compose plugin needed)
-# optional: docker compose up -d   # if you have the Compose v2 plugin
-cp .env.example .env          # optional
-npm run compare:redis         # side-by-side table against Redis
+# 1) Redis (preferred: Docker Compose)
+docker compose up -d
+# if port 6379 busy: docker compose down   # or stop the other Redis first
+# if permission denied on docker.sock: sudo usermod -aG docker $USER && newgrp docker
+
+# fallback without Compose plugin / rootless Podman:
+# npm run redis:up
+
+# 2) App against Redis
+cp .env.example .env          # optional; sets REDIS_URL
+npm run compare:redis         # side-by-side table
 npm run dev:redis             # twin API + UI
 # open http://127.0.0.1:8787/docs/sim-dual.html
-npm run redis:down            # stop/remove container
+
+docker compose down           # stop Compose Redis
+# npm run redis:down          # if you used redis:up instead
 ```
 
 Without Redis, `npm run compare` / `npm run dev` still work on **memory** and print that clearly.
-
-**Note:** plain `docker compose` needs the Compose **v2 plugin**. This environment often has Docker CLI without it (or only Podman) — use `npm run redis:up` instead.
 
 | Concept | Gossip | Central (Redis) |
 |---------|--------|-----------------|
@@ -73,8 +80,9 @@ npm run verify   # tests + demo + compare; must be green before resume claims
 npm test         # vitest kill-gates + central compare unit tests
 npm run demo     # mesh vs partition overshoot table
 npm run compare       # gossip vs central (memory if no REDIS_URL)
-npm run compare:redis # requires docker compose Redis
+npm run compare:redis # requires Redis on :6379 (compose or redis:up)
 npm run dev:redis     # twin server + sim-dual UI
+npm run redis:up      # fallback Redis via podman/docker run
 npm run bench         # in-process ops/s → docs/bench.md
 ```
 
