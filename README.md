@@ -40,14 +40,18 @@ In-process **network simulation** (not a multi-host deployment): each gateway no
 - **Central path:** real **Redis** when `REDIS_URL` is set (atomic Lua admit); **memory** only as offline/test fallback.
 
 ```bash
-docker compose up -d          # Redis on :6379
+npm run redis:up              # podman/docker run Redis :6379 (no compose plugin needed)
+# optional: docker compose up -d   # if you have the Compose v2 plugin
 cp .env.example .env          # optional
 npm run compare:redis         # side-by-side table against Redis
 npm run dev:redis             # twin API + UI
 # open http://127.0.0.1:8787/docs/sim-dual.html
+npm run redis:down            # stop/remove container
 ```
 
 Without Redis, `npm run compare` / `npm run dev` still work on **memory** and print that clearly.
+
+**Note:** plain `docker compose` needs the Compose **v2 plugin**. This environment often has Docker CLI without it (or only Podman) — use `npm run redis:up` instead.
 
 | Concept | Gossip | Central (Redis) |
 |---------|--------|-----------------|

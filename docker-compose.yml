@@ -1,3 +1,6 @@
+# Optional — requires Docker Compose v2 plugin (`docker compose version`).
+# If you see: unknown command: docker compose
+# use instead:  npm run redis:up
 services:
   redis:
     image: redis:7-alpine
