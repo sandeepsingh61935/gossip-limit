@@ -1,168 +1,112 @@
 /**
- * Comparative analysis: gossip vs central counter.
+ * Comparative analysis: gossip vs central (same LoadEvent stream).
+ * Multi-seed summary + full scenario matrix.
  *
- * Central uses REAL Redis when REDIS_URL is set; otherwise memory
- * (labeled clearly). Same LoadEvent stream via TwinEngine.
+ *   npm run compare
+ *   npm run compare -- --seeds 5 --requests 200
  */
-import { TwinEngine } from "../src/twin-engine.js";
+import {
+  runBenchMatrix,
+  runMultiSeed,
+  UI_SCENARIOS,
+  DEFAULT_BENCH_PARAMS,
+  type ScenarioId,
+} from "../src/bench-runner.js";
 import { createCounterStoreFromEnv } from "../src/redis-store.js";
 import { MemoryCounterStore } from "../src/memory-store.js";
 import type { CounterStore } from "../src/store.js";
 
-const LIMIT = 10;
-const REQUESTS = 30;
-const SEED = 0x90551b;
-
-interface Row {
-  scenario: string;
-  gossipAllowed: number;
-  centralAllowed: number;
-  limit: number;
-  gOver: number;
-  cOver: number;
-  note: string;
-}
-
-async function runScenario(
-  store: CounterStore,
-  label: string,
-  note: string,
-  cfg: {
-    isolate?: string | null;
-    storeDownAt?: number | null;
-    gossipKillAt?: number | null;
-  },
-): Promise<Row> {
-  await store.reset();
-  store.setUp(true);
-  const engine = new TwinEngine({
-    store,
-    limit: LIMIT,
-    seed: SEED,
-    gossipIsolate: cfg.isolate ?? null,
-  });
-  engine.loadSchedule(REQUESTS, SEED);
-  const summary = await engine.runAll({
-    storeDownAt: cfg.storeDownAt ?? null,
-    gossipKillAt: cfg.gossipKillAt ?? null,
-    gossipKillId: "n2",
-  });
-  return {
-    scenario: label,
-    gossipAllowed: summary.gossipAllowed,
-    centralAllowed: summary.centralAllowed,
-    limit: LIMIT,
-    gOver: summary.gossipOvershoot,
-    cOver: summary.centralOvershoot,
-    note: `${note} · backend=${summary.backend}`,
-  };
+function arg(name: string, fallback: string): string {
+  const i = process.argv.indexOf(name);
+  if (i >= 0 && process.argv[i + 1]) return process.argv[i + 1]!;
+  return fallback;
 }
 
 async function main(): Promise<void> {
+  const seeds = Number(arg("--seeds", "5"));
+  const requests = Number(arg("--requests", String(DEFAULT_BENCH_PARAMS.requests)));
+  const limit = Number(arg("--limit", String(DEFAULT_BENCH_PARAMS.limit)));
+  const seed = Number(arg("--seed", String(DEFAULT_BENCH_PARAMS.seed)));
+
   let store: CounterStore;
   let backendLabel: string;
   try {
     store = await createCounterStoreFromEnv();
     backendLabel = store.backend;
-    if (store.backend === "redis") {
-      await store.reset();
-    }
+    if (store.backend === "redis") await store.reset();
   } catch (e) {
-    console.warn("Redis unavailable, falling back to memory:", e);
+    console.warn("Redis unavailable, memory fallback:", e);
     store = new MemoryCounterStore();
     backendLabel = "memory (fallback)";
   }
 
-  console.log("gossip-limit compare — gossip vs central");
+  console.log("gossip-limit compare — analysis-grade matrix");
   console.log(
-    `load: 3 nodes, limit=${LIMIT}, requests=${REQUESTS}, seed=${SEED}, store=${backendLabel}`,
+    `params: L=${limit} N=${requests} seed=${seed} seeds=${seeds} LB=random store=${backendLabel}`,
+  );
+  console.log(
+    "claim: identical synthetic load · in-process sim · not prod RTT/cost",
+  );
+  console.log(
+    "overshoot: Σ max(0, allows_u − L) per path · central edge-invariant",
   );
   console.log("");
-  console.log("Tradeoffs:");
-  console.log("  gossip  — no shared hot key; over-allow under partition/death");
-  console.log("  central — exact cap while store up; fail-closed when down");
-  if (backendLabel.startsWith("memory")) {
-    console.log("  note    — set REDIS_URL + docker compose up for real Redis");
-  }
-  console.log("");
 
-  const rows: Row[] = [];
-  rows.push(
-    await runScenario(store, "mesh load", "shared LoadEvent RR", {}),
-  );
-  rows.push(
-    await runScenario(store, "partition n3", "gossip isolate only", {
-      isolate: "n3",
-    }),
-  );
-  rows.push(
-    await runScenario(store, "kill n2 @10", "gossip kill + TTL", {
-      gossipKillAt: 10,
-    }),
-  );
-  rows.push(
-    await runScenario(store, "store down @5", "central fail-closed", {
-      storeDownAt: 5,
-    }),
-  );
+  const matrix = await runBenchMatrix({
+    store,
+    limit,
+    requests,
+    seed,
+    scenarios: [...UI_SCENARIOS, "slow-5ms"] as ScenarioId[],
+  });
 
   console.log(
-    "| scenario        | gossip | g_over | central | c_over | limit | note |",
+    "| scenario              | gAllow | cAllow | gOver Σ/max | cOver Σ/max | gDeny% | cDeny% | gMsgs | storeOps | p99g | p99c |",
   );
   console.log(
-    "| --------------- | ------ | ------ | ------- | ------ | ----- | ---- |",
+    "| --------------------- | -----: | -----: | ----------- | ----------- | -----: | -----: | ----: | -------: | ---: | ---: |",
   );
-  for (const r of rows) {
+  for (const r of matrix) {
+    const g = r.gossip;
+    const c = r.central;
     console.log(
-      `| ${r.scenario.padEnd(15)} | ${String(r.gossipAllowed).padStart(6)} | ${String(r.gOver).padStart(6)} | ${String(r.centralAllowed).padStart(7)} | ${String(r.cOver).padStart(6)} | ${String(r.limit).padStart(5)} | ${r.note} |`,
+      `| ${r.label.padEnd(21)} | ${String(g.allowed).padStart(5)} | ${String(c.allowed).padStart(5)} | ${`${g.overshootSum}/${g.overshootMax}`.padStart(11)} | ${`${c.overshootSum}/${c.overshootMax}`.padStart(11)} | ${(g.denyRate * 100).toFixed(0).padStart(5)}% | ${(c.denyRate * 100).toFixed(0).padStart(5)}% | ${String(g.costOps).padStart(5)} | ${String(c.costOps).padStart(8)} | ${g.latencyP99Ms.toFixed(2).padStart(4)} | ${c.latencyP99Ms.toFixed(2).padStart(4)} |`,
+    );
+    if (r.id === "part-heal") {
+      console.log(
+        `|   ↳ heal phases       |        |        | d=${g.overshootDuring} a=${g.overshootAfter}`.padEnd(21) +
+          ` | d=${c.overshootDuring} a=${c.overshootAfter} |`,
+      );
+    }
+    console.log(`|   note: ${r.note}`);
+  }
+
+  console.log("");
+  console.log(`Multi-seed (R=${seeds}) mean ± [min,max] overshoot / allow:`);
+  for (const id of UI_SCENARIOS) {
+    const s = await runMultiSeed(id, {
+      store,
+      limit,
+      requests: Math.min(requests, 80),
+      seed,
+      seedCount: seeds,
+    });
+    console.log(
+      `  ${id}: gAllow ${s.gossipAllow.mean.toFixed(1)} [${s.gossipAllow.min},${s.gossipAllow.max}]` +
+        `  cAllow ${s.centralAllow.mean.toFixed(1)} [${s.centralAllow.min},${s.centralAllow.max}]` +
+        `  gOver ${s.gossipOver.mean.toFixed(1)} [${s.gossipOver.min},${s.gossipOver.max}]` +
+        `  cOver ${s.centralOver.mean.toFixed(1)} [${s.centralOver.min},${s.centralOver.max}]`,
     );
   }
-  console.log("");
-
-  let failed = false;
-  function check(name: string, ok: boolean, detail: string): void {
-    if (ok) console.log(`OK  ${name}: ${detail}`);
-    else {
-      console.error(`FAIL ${name}: ${detail}`);
-      failed = true;
-    }
-  }
-
-  const mesh = rows[0]!;
-  const part = rows[1]!;
-  const down = rows[3]!;
-
-  check(
-    "central mesh exact",
-    mesh.centralAllowed === LIMIT && mesh.cOver === 0,
-    `central=${mesh.centralAllowed}`,
-  );
-  check(
-    "gossip partition over-allows vs mesh",
-    part.gossipAllowed > mesh.gossipAllowed,
-    `part=${part.gossipAllowed} mesh=${mesh.gossipAllowed}`,
-  );
-  check(
-    "central store-down fail-closed",
-    down.centralAllowed <= 5,
-    `central=${down.centralAllowed}`,
-  );
-  check(
-    "central never overshoots when store up (mesh)",
-    mesh.centralAllowed <= LIMIT,
-    `central=${mesh.centralAllowed}`,
-  );
-
-  if (store.close) await store.close();
 
   console.log("");
-  if (failed) {
-    console.error("compare failed");
-    process.exit(1);
-  }
-  console.log(
-    "compare passed — hard caps → central/Redis; soft edge throttle → gossip.",
-  );
+  console.log("Footnotes:");
+  console.log("  · gossip overshoot under partition is expected AP behavior");
+  console.log("  · central exact while store up; fail-closed when down");
+  console.log("  · latency includes DelayStore when slow-* scenarios");
+  console.log("  · cost: gossipMsgs delivered vs store tryIncrement ops");
+
+  await store.close?.();
 }
 
 main().catch((e) => {

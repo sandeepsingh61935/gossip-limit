@@ -12,6 +12,8 @@ function edgeKey(from: NodeId, to: NodeId): string {
 export class Network {
   private edges = new Set<string>();
   private nodes = new Map<NodeId, Node>();
+  /** Successful deliver count (cost telemetry). */
+  private delivered = 0;
 
   register(node: Node): void {
     this.nodes.set(node.id, node);
@@ -55,7 +57,16 @@ export class Network {
     const target = this.nodes.get(to);
     if (!target) return false;
     target.ingest(msg, atTick);
+    this.delivered += 1;
     return true;
+  }
+
+  getDeliveredCount(): number {
+    return this.delivered;
+  }
+
+  resetDeliveredCount(): void {
+    this.delivered = 0;
   }
 
   /**

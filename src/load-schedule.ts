@@ -20,6 +20,12 @@ export interface ScheduleOptions {
   route?: LbPolicy;
   seed?: number;
   loadBalancer?: LoadBalancer;
+  /**
+   * Hot-key mix: fraction of traffic to hotUser (rest uniform over users).
+   * e.g. 0.8 → 80% uHot. Ignored if unset.
+   */
+  hotKeyFraction?: number;
+  hotUser?: UserId;
 }
 
 /** Deterministic shared event list — identical inputs to gossip and central. */
@@ -36,9 +42,20 @@ export function buildLoadSchedule(opts: ScheduleOptions): LoadEvent[] {
       policy: opts.route ?? "rr",
       seed: opts.seed ?? 0x90551b,
     });
+  const hotFrac = opts.hotKeyFraction;
+  const hotUser = opts.hotUser ?? "uHot";
+  // deterministic hot pick without extra RNG: index-based
   const events: LoadEvent[] = [];
   for (let t = 0; t < opts.requests; t++) {
-    const userId = users[t % users.length]!;
+    let userId: UserId;
+    if (hotFrac != null && hotFrac > 0) {
+      // first floor(hotFrac*100) of every 100 indices → hot
+      const bucket = t % 100;
+      if (bucket < Math.round(hotFrac * 100)) userId = hotUser;
+      else userId = users[t % users.length]!;
+    } else {
+      userId = users[t % users.length]!;
+    }
     const { nodeId } = lb.pick(userId, nodes);
     events.push({ t, userId, nodeId });
   }

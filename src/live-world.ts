@@ -13,6 +13,8 @@ export interface UserRow {
   userId: UserId;
   clientId: string;
   slot: number;
+  joinSeq: number;
+  justJoined?: boolean;
   count: number;
   limit: number;
   remaining: number;
@@ -23,6 +25,11 @@ export interface UserRow {
   gossipSumLocal: number;
   gossipRemaining: number;
   gossipRatio: number;
+  /** Run overshoot (admit tallies) */
+  gossipOver: number;
+  centralOver: number;
+  gossipAllows: number;
+  centralAllows: number;
   coolMs: number;
   gossipLocals: Record<NodeId, number>;
   gossipEstimates: Record<NodeId, number>;
@@ -134,10 +141,15 @@ export class LiveWorld {
       // Gossip: admit on that node via estimate.
       // Central: edge is entry only — quota is Redis/atomic store.
       const edgeId = gNode;
+      const tg0 = performance.now();
       const gossip = await Promise.resolve(
         this.engine.gossip.tryAllow(edgeId, event.userId),
       );
+      const gMs = performance.now() - tg0;
+      const tc0 = performance.now();
       const central = await this.engine.central.tryAllow(edgeId, event.userId);
+      const cMs = performance.now() - tc0;
+      this.engine.recordLive(event.userId, gossip, central, gMs, cMs);
 
       if (gossip.allowed) this.hit("gAllow");
       else this.hit("gDeny");
@@ -185,6 +197,9 @@ export class LiveWorld {
     const clients = this.scheduler.listClients();
     const users: UserRow[] = [];
 
+    const gAllows = engSnap.gossip.allowsByUser ?? {};
+    const cAllows = engSnap.central.allowsByUser ?? {};
+
     for (const c of clients) {
       const count = counts[c.userId] ?? 0;
       const gossipLocals: Record<string, number> = {};
@@ -196,7 +211,6 @@ export class LiveWorld {
         const loc = n.local[c.userId] ?? 0;
         gossipLocals[n.id] = loc;
         sumLocal += loc;
-        // prefer live estimate() for accuracy
         const est = node
           ? node.estimate(c.userId)
           : (() => {
@@ -210,16 +224,19 @@ export class LiveWorld {
         if (est > maxEst) maxEst = est;
       }
       const centralStatus = this.userStatus(c.userId, count, c.coolUntil, now);
-      // gossip path status from max fleet estimate (any edge would deny)
       let gossipStatus: UserLimitStatus = "ok";
       if (c.coolUntil > now) gossipStatus = "cool";
       else if (maxEst >= this.limit) gossipStatus = "at_limit";
       else if (maxEst / this.limit >= 0.8) gossipStatus = "near";
 
+      const gA = gAllows[c.userId] ?? 0;
+      const cA = cAllows[c.userId] ?? 0;
+
       users.push({
         userId: c.userId,
         clientId: c.id,
         slot: c.slot,
+        joinSeq: c.joinSeq,
         count,
         limit: this.limit,
         remaining: Math.max(0, this.limit - count),
@@ -230,43 +247,28 @@ export class LiveWorld {
         gossipSumLocal: sumLocal,
         gossipRemaining: Math.max(0, this.limit - maxEst),
         gossipRatio: maxEst / this.limit,
+        gossipOver: Math.max(0, gA - this.limit),
+        centralOver: Math.max(0, cA - this.limit),
+        gossipAllows: gA,
+        centralAllows: cA,
         coolMs: Math.max(0, c.coolUntil - now),
         gossipLocals,
         gossipEstimates,
       });
     }
 
-    // include store users not in live clients (left but counts remain)
-    for (const uid of Object.keys(counts)) {
-      if (users.some((u) => u.userId === uid)) continue;
-      const count = counts[uid] ?? 0;
-      const st = this.userStatus(uid, count, 0, now);
-      users.push({
-        userId: uid,
-        clientId: "—",
-        slot: -1,
-        count,
-        limit: this.limit,
-        remaining: Math.max(0, this.limit - count),
-        ratio: count / this.limit,
-        status: st,
-        gossipStatus: "ok",
-        gossipMaxEst: 0,
-        gossipSumLocal: 0,
-        gossipRemaining: this.limit,
-        gossipRatio: 0,
-        coolMs: 0,
-        gossipLocals: {},
-        gossipEstimates: {},
-      });
+    // join-order only — live clients (ascend); no departed ghosts
+    users.sort((a, b) => a.joinSeq - b.joinSeq);
+
+    const gOs = engSnap.gossip.overshootSum ?? 0;
+    const cOs = engSnap.central.overshootSum ?? 0;
+    // window ≈ current store / estimate fill excess (same window model)
+    let winG = 0;
+    let winC = 0;
+    for (const u of users) {
+      winG += Math.max(0, u.gossipMaxEst - this.limit);
+      winC += Math.max(0, u.count - this.limit);
     }
-
-    users.sort(
-      (a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10),
-    );
-
-    const ga = this.engine.gossip.getAllowedTotal();
-    const ca = this.engine.central.getAllowedTotal();
 
     return {
       ...engSnap,
@@ -282,11 +284,25 @@ export class LiveWorld {
         centralDenyPerSec: this.rate("cDeny"),
         gossipPerSec: this.rate("gsp"),
       },
-      delta: {
-        allowed: ga - ca,
-        overshoot:
-          Math.max(0, ga - this.limit) - Math.max(0, ca - this.limit),
+      overshoot: {
+        run: { gossip: gOs, central: cOs, delta: gOs - cOs },
+        window: { gossip: winG, central: winC, delta: winG - winC },
+        gossipMax: engSnap.gossip.overshootMax ?? 0,
+        centralMax: engSnap.central.overshootMax ?? 0,
+        gossipP95: engSnap.gossip.overshootP95 ?? 0,
+        centralP95: engSnap.central.overshootP95 ?? 0,
       },
+      cost: {
+        gossipMsgs: engSnap.gossip.gossipMsgs ?? 0,
+        storeOps: undefined as number | undefined,
+      },
+      delta: {
+        allowed:
+          (engSnap.gossip.allowed ?? 0) - (engSnap.central.allowed ?? 0),
+        overshoot: gOs - cOs,
+      },
+      disclaimer:
+        "Identical synthetic load · in-process sim · not prod RTT/cost",
     };
   }
 }

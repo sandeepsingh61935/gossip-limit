@@ -27,6 +27,8 @@ export interface LiveClient {
   coolUntil: number;
   backoffMs: number;
   slot: number;
+  /** Monotonic join order for table ascend. */
+  joinSeq: number;
 }
 
 export interface LiveSchedulerOptions {
@@ -103,6 +105,7 @@ export class LiveScheduler {
       coolUntil: 0,
       backoffMs: COOL_BASE,
       slot,
+      joinSeq: this.seq,
     };
     this.clients.set(userId, c);
     return c;
@@ -179,8 +182,6 @@ export class LiveScheduler {
   }
 
   listClients(): LiveClient[] {
-    return [...this.clients.values()].sort(
-      (a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10),
-    );
+    return [...this.clients.values()].sort((a, b) => a.joinSeq - b.joinSeq);
   }
 }

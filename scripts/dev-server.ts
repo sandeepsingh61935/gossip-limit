@@ -8,7 +8,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TwinEngine } from "../src/twin-engine.js";
 import { LiveWorld } from "../src/live-world.js";
 import { createCounterStoreFromEnv } from "../src/redis-store.js";
 import type { CounterStore } from "../src/store.js";
@@ -204,51 +203,42 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       return;
     }
 
-    if (path === "/api/compare" && method === "POST") {
-      await readBody(req);
-      const scenarios: Array<{
-        scenario: string;
-        gossipAllowed: number;
-        centralAllowed: number;
-        limit: number;
-        backend: string;
-      }> = [];
-      const runFixed = async (
-        label: string,
-        cfg: {
-          isolate?: string | null;
-          storeDownAt?: number | null;
-          gossipKillAt?: number | null;
-        },
-      ) => {
-        await store.reset();
-        store.setUp(true);
-        const eng = new TwinEngine({
-          store,
-          limit: world.limit,
-          seed: 0x90551b,
-          gossipIsolate: cfg.isolate ?? null,
-        });
-        eng.loadSchedule(30, 0x90551b);
-        const s = await eng.runAll({
-          storeDownAt: cfg.storeDownAt ?? null,
-          gossipKillAt: cfg.gossipKillAt ?? null,
-          gossipKillId: "n2",
-        });
-        scenarios.push({
-          scenario: label,
-          gossipAllowed: s.gossipAllowed,
-          centralAllowed: s.centralAllowed,
-          limit: s.limit,
-          backend: s.backend,
-        });
-      };
-      await runFixed("mesh load", {});
-      await runFixed("partition n3", { isolate: "n3" });
-      await runFixed("store down @5", { storeDownAt: 5 });
-      await runFixed("kill n2 @10", { gossipKillAt: 10 });
+    if (
+      (path === "/api/compare" || path === "/api/bench") &&
+      method === "POST"
+    ) {
+      const raw = await readBody(req);
+      const body = raw ? JSON.parse(raw) : {};
+      const { runBenchMatrix, DEFAULT_BENCH_PARAMS } = await import(
+        "../src/bench-runner.js"
+      );
+      const results = await runBenchMatrix({
+        store,
+        limit: Number(body.limit ?? world.limit ?? DEFAULT_BENCH_PARAMS.limit),
+        requests: Number(body.requests ?? DEFAULT_BENCH_PARAMS.requests),
+        seed: Number(body.seed ?? DEFAULT_BENCH_PARAMS.seed),
+        lbPolicy: body.lbPolicy ?? "random",
+      });
       await bootWorld();
-      json(res, 200, { backend: store.backend, scenarios });
+      json(res, 200, {
+        backend: store.backend,
+        disclaimer:
+          "Identical synthetic load · in-process sim · not prod RTT/cost",
+        footnotes: [
+          "gossip overshoot under partition is expected AP",
+          "central exact while store up; fail-closed when down",
+          "latency is in-process (+ DelayStore on slow-*)",
+          "central admit is edge-invariant; events coupled for fairness",
+          "overshoot = Σ max(0, allows_u − L)",
+        ],
+        params: {
+          limit: Number(body.limit ?? world.limit),
+          requests: Number(body.requests ?? DEFAULT_BENCH_PARAMS.requests),
+          seed: Number(body.seed ?? DEFAULT_BENCH_PARAMS.seed),
+          lbPolicy: body.lbPolicy ?? "random",
+        },
+        scenarios: results,
+      });
       return;
     }
 

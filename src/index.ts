@@ -13,6 +13,26 @@ export { buildLoadSchedule } from "./load-schedule.js";
 export type { LoadEvent, ScheduleOptions } from "./load-schedule.js";
 export { TwinEngine } from "./twin-engine.js";
 export type { TwinConfig, TwinRunSummary, TwinStepResult } from "./twin-engine.js";
+export {
+  overshootSum,
+  overshootMax,
+  overshootP95,
+  PathStats,
+} from "./metrics.js";
+export { DelayStore } from "./delay-store.js";
+export {
+  runScenario,
+  runBenchMatrix,
+  runMultiSeed,
+  DEFAULT_BENCH_PARAMS,
+  UI_SCENARIOS,
+} from "./bench-runner.js";
+export type {
+  BenchParams,
+  ScenarioId,
+  ScenarioResult,
+  PathScore,
+} from "./bench-runner.js";
 export { LoadBalancer } from "./load-balancer.js";
 export type { LbPolicy, LbPick, LoadBalancerOptions } from "./load-balancer.js";
 export { LiveScheduler } from "./live-scheduler.js";

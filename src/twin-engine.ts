@@ -4,6 +4,7 @@ import { GossipLimiter } from "./gossip-limiter.js";
 import type { CounterStore } from "./store.js";
 import { MemoryCounterStore } from "./memory-store.js";
 import { buildLoadSchedule, type LoadEvent } from "./load-schedule.js";
+import { PathStats, overshootSum } from "./metrics.js";
 import type { Decision, NodeId } from "./types.js";
 
 export interface TwinConfig {
@@ -28,6 +29,8 @@ export interface TwinStepResult {
   central: Decision;
   gossipAllowedTotal: number;
   centralAllowedTotal: number;
+  gossipMs?: number;
+  centralMs?: number;
 }
 
 export interface TwinRunSummary {
@@ -36,9 +39,14 @@ export interface TwinRunSummary {
   events: number;
   gossipAllowed: number;
   centralAllowed: number;
+  /** Per-user Σ max(0, a_u − L) — not totalAllows − L */
   gossipOvershoot: number;
   centralOvershoot: number;
+  gossipOvershootMax: number;
+  centralOvershootMax: number;
   steps: TwinStepResult[];
+  gossipAllowsByUser: Record<string, number>;
+  centralAllowsByUser: Record<string, number>;
 }
 
 /**
@@ -54,6 +62,8 @@ export class TwinEngine {
   private events: LoadEvent[] = [];
   private cursor = 0;
   private tickEach: boolean;
+  readonly gossipStats = new PathStats();
+  readonly centralStats = new PathStats();
 
   constructor(cfg: TwinConfig = {}) {
     this.nodes = cfg.nodes ?? ["n1", "n2", "n3"];
@@ -85,12 +95,18 @@ export class TwinEngine {
       seed,
     });
     this.cursor = 0;
+    this.gossipStats.reset();
+    this.centralStats.reset();
+    this.cluster.resetGossipMsgCount();
     return this.events;
   }
 
   setEvents(events: LoadEvent[]): void {
     this.events = events;
     this.cursor = 0;
+    this.gossipStats.reset();
+    this.centralStats.reset();
+    this.cluster.resetGossipMsgCount();
   }
 
   remaining(): number {
@@ -98,6 +114,15 @@ export class TwinEngine {
   }
 
   async step(opts?: {
+    storeDownAt?: number | null;
+    gossipKillAt?: number | null;
+    gossipKillId?: NodeId;
+  }): Promise<TwinStepResult | null> {
+    return this.stepTimed(opts);
+  }
+
+  /** Step with per-path latency samples + PathStats. */
+  async stepTimed(opts?: {
     storeDownAt?: number | null;
     gossipKillAt?: number | null;
     gossipKillId?: NodeId;
@@ -119,7 +144,6 @@ export class TwinEngine {
       }
     }
 
-    // gossip may lose node — pick live fallback
     let gNode = event.nodeId;
     if (!this.cluster.getNode(gNode)) {
       const live = this.cluster.status().liveNodes;
@@ -130,9 +154,20 @@ export class TwinEngine {
       gNode = live[i % live.length]!;
     }
 
-    const gossip = await Promise.resolve(this.gossip.tryAllow(gNode, event.userId));
-    const central = await this.central.tryAllow(event.nodeId, event.userId);
+    const tg0 = performance.now();
+    const gossip = await Promise.resolve(
+      this.gossip.tryAllow(gNode, event.userId),
+    );
+    const gossipMs = performance.now() - tg0;
+
+    const tc0 = performance.now();
+    const central = await this.central.tryAllow(gNode, event.userId);
+    const centralMs = performance.now() - tc0;
+
     if (this.tickEach) this.cluster.tick();
+
+    this.gossipStats.record(event.userId, gossip.allowed, gossipMs);
+    this.centralStats.record(event.userId, central.allowed, centralMs);
 
     this.cursor++;
     return {
@@ -141,6 +176,8 @@ export class TwinEngine {
       central,
       gossipAllowedTotal: this.gossip.getAllowedTotal(),
       centralAllowedTotal: this.central.getAllowedTotal(),
+      gossipMs,
+      centralMs,
     };
   }
 
@@ -157,21 +194,39 @@ export class TwinEngine {
       });
       if (s) steps.push(s);
     }
-    const g = this.gossip.getAllowedTotal();
-    const c = this.central.getAllowedTotal();
+    const g = this.gossipStats.summary(this.limit);
+    const c = this.centralStats.summary(this.limit);
     return {
       backend: this.store.backend,
       limit: this.limit,
       events: steps.length,
-      gossipAllowed: g,
-      centralAllowed: c,
-      gossipOvershoot: Math.max(0, g - this.limit),
-      centralOvershoot: Math.max(0, c - this.limit),
+      gossipAllowed: g.allowed,
+      centralAllowed: c.allowed,
+      gossipOvershoot: g.overshootSum,
+      centralOvershoot: c.overshootSum,
+      gossipOvershootMax: g.overshootMax,
+      centralOvershootMax: c.overshootMax,
       steps,
+      gossipAllowsByUser: g.allowsByUser,
+      centralAllowsByUser: c.allowsByUser,
     };
   }
 
+  /** Live path: record one external twin step into stats. */
+  recordLive(
+    userId: string,
+    gossip: Decision,
+    central: Decision,
+    gossipMs: number,
+    centralMs: number,
+  ): void {
+    this.gossipStats.record(userId, gossip.allowed, gossipMs);
+    this.centralStats.record(userId, central.allowed, centralMs);
+  }
+
   async snapshot() {
+    const g = this.gossipStats.summary(this.limit);
+    const c = this.centralStats.summary(this.limit);
     return {
       backend: this.store.backend,
       storeUp: this.store.isUp(),
@@ -179,13 +234,30 @@ export class TwinEngine {
       gossip: {
         allowed: this.gossip.getAllowedTotal(),
         status: this.cluster.status(),
+        overshootSum: g.overshootSum,
+        overshootMax: g.overshootMax,
+        overshootP95: g.overshootP95,
+        denied: g.denied,
+        allowsByUser: g.allowsByUser,
+        latencyP50Ms: g.latencyP50Ms,
+        latencyP99Ms: g.latencyP99Ms,
+        gossipMsgs: this.cluster.getGossipMsgCount(),
       },
       central: {
         allowed: this.central.getAllowedTotal(),
         counts: await this.store.snapshot(),
+        overshootSum: c.overshootSum,
+        overshootMax: c.overshootMax,
+        overshootP95: c.overshootP95,
+        denied: c.denied,
+        allowsByUser: c.allowsByUser,
+        latencyP50Ms: c.latencyP50Ms,
+        latencyP99Ms: c.latencyP99Ms,
       },
       cursor: this.cursor,
       remaining: this.remaining(),
     };
   }
 }
+
+export { overshootSum };

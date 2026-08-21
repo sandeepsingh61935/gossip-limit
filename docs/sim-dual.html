@@ -14,7 +14,35 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 12px; }
-    body { display: grid; grid-template-rows: auto auto minmax(0,1fr) minmax(140px,32vh); height: 100dvh; overflow: hidden; }
+    body { display: grid; grid-template-rows: auto auto auto auto minmax(0,1fr) auto minmax(120px,28vh); height: 100dvh; overflow: hidden; }
+    .banner {
+      background: #1a1020; border-bottom: 2px solid var(--line); color: var(--near);
+      padding: .25rem .65rem; font-size: 10px; letter-spacing: .02em;
+    }
+    .params {
+      display: flex; flex-wrap: wrap; gap: .35rem .55rem; align-items: center;
+      padding: .3rem .65rem; background: #1a1424; border-bottom: 2px solid var(--line);
+      font-size: 11px;
+    }
+    .params label { color: var(--dim); display: flex; align-items: center; gap: .25rem; }
+    .params input, .params select {
+      font: inherit; background: #0c0a12; color: var(--ink);
+      border: 2px solid var(--line); padding: .15rem .3rem; width: 4.5rem;
+    }
+    .score {
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px;
+      background: var(--line); border-bottom: 3px solid var(--line); max-height: 28vh; overflow: auto;
+    }
+    .score > div { background: var(--panel); padding: .35rem .45rem; min-width: 0; }
+    .score h3 { font-family: var(--px); font-size: .85rem; margin-bottom: .25rem; }
+    .score.g h3 { color: var(--g); }
+    .score.c h3 { color: var(--c); }
+    .score.d h3 { color: var(--ink); }
+    .score table { font-size: 10px; }
+    .score .foot { color: var(--dim); font-size: 9px; margin-top: .3rem; line-height: 1.35; }
+    tr.ascend td { animation: ascend .4s ease; }
+    @keyframes ascend { from { background: #3a2850; } to { background: transparent; } }
+    @media (prefers-reduced-motion: reduce) { tr.ascend td { animation: none; } }
     header {
       display: flex; flex-wrap: wrap; gap: .35rem .45rem; align-items: center;
       padding: .4rem .65rem; background: var(--panel); border-bottom: 3px solid var(--line);
@@ -130,21 +158,47 @@
     <button type="button" id="b-kill">kill n2</button>
     <button type="button" id="b-store" class="on">store up</button>
     <span class="sep"></span>
-    <button type="button" id="b-compare">fixed compare</button>
+    <button type="button" id="b-bench">run bench</button>
     <span class="badge" id="be-badge">backend <b id="backend">…</b></span>
     <span class="badge" id="err"></span>
   </header>
+
+  <div class="banner" id="banner">
+    Identical synthetic load · in-process sim · not prod RTT/cost ·
+    overshoot = Σ max(0, allows_u − L) · central edge-invariant (coupled events for fairness)
+  </div>
+
+  <div class="params">
+    <label>L <input id="p-lim" type="number" min="1" value="10" /></label>
+    <label>N <input id="p-n" type="number" min="10" value="200" /></label>
+    <label>seed <input id="p-seed" type="text" value="0x90551b" style="width:6rem" /></label>
+    <label>LB
+      <select id="p-lb" style="width:5.5rem">
+        <option value="random">random</option>
+        <option value="rr">rr</option>
+        <option value="sticky">sticky</option>
+      </select>
+    </label>
+    <span class="badge">apply on Reset / Bench only</span>
+  </div>
 
   <div class="delta">
     <div><div class="k">req/s</div><div class="v" id="d-rps">0</div></div>
     <div><div class="k">g allow/s</div><div class="v ok" id="d-gas">0</div></div>
     <div><div class="k">c allow/s</div><div class="v gold" id="d-cas">0</div></div>
-    <div><div class="k">g deny/s</div><div class="v hi" id="d-gds">0</div></div>
-    <div><div class="k">c deny/s</div><div class="v hi" id="d-cds">0</div></div>
-    <div><div class="k">Δ allowed g−c</div><div class="v" id="d-da">0</div></div>
-    <div><div class="k">Δ overshoot</div><div class="v" id="d-do">0</div></div>
+    <div><div class="k">g over run</div><div class="v hi" id="d-gor">0</div></div>
+    <div><div class="k">c over run</div><div class="v" id="d-cor">0</div></div>
+    <div><div class="k">Δ over run</div><div class="v" id="d-do">0</div></div>
+    <div><div class="k">g over win</div><div class="v" id="d-gow">0</div></div>
+    <div><div class="k">c over win</div><div class="v" id="d-cow">0</div></div>
     <div><div class="k">users live</div><div class="v" id="d-u">0</div></div>
     <div><div class="k">limit</div><div class="v gold" id="d-lim">10</div></div>
+  </div>
+
+  <div class="score" id="scorecards">
+    <div class="score g"><h3>Gossip scorecard</h3><div id="sc-g" class="badge">run bench →</div></div>
+    <div class="score c"><h3>Central scorecard</h3><div id="sc-c" class="badge">run bench →</div></div>
+    <div class="score d"><h3>Δ comparative</h3><div id="sc-d" class="badge">same params both paths</div></div>
   </div>
 
   <div class="stage">
@@ -476,47 +530,64 @@
     return `<span class="pill ${cls}">${labels[st]||st}</span>`;
   }
 
+  const prevUsers = { g: new Set(), c: new Set() };
+
   function renderTables(s) {
     const users = s.users || [];
     const nodes = (s.gossip?.status?.liveNodes || ["n1","n2","n3"]);
 
-    // gossip rate-limit (mirrors central columns, uses max estimate)
+    const seenG = prevUsers.g;
+    const seenC = prevUsers.c;
+    const live = users.filter(x => x.slot >= 0);
+
+    // gossip rate-limit
     let gl = `<table><thead><tr>
-      <th class="left">user</th><th>maxE</th><th>ΣL</th><th>limit</th><th>left</th><th>fill</th><th>status</th>
+      <th class="left">user</th><th>maxE</th><th>allows</th><th>over</th><th>limit</th><th>fill</th><th>status</th>
     </tr></thead><tbody>`;
-    for (const u of users.filter(x => x.slot >= 0 || (x.gossipMaxEst||0) > 0 || (x.gossipSumLocal||0) > 0)) {
+    for (const u of live) {
       const st = u.gossipStatus || u.status;
       const pct = Math.min(100, ((u.gossipRatio || 0) * 100) | 0);
-      gl += `<tr class="${statusClass(st)}">
+      const asc = !seenG.has(u.userId) ? " ascend" : "";
+      seenG.add(u.userId);
+      gl += `<tr class="${statusClass(st)}${asc}">
         <td class="left user">${u.userId}</td>
         <td>${u.gossipMaxEst ?? 0}</td>
-        <td>${u.gossipSumLocal ?? 0}</td>
+        <td>${u.gossipAllows ?? 0}</td>
+        <td class="${(u.gossipOver||0)>0?"hi":""}">${u.gossipOver ?? 0}</td>
         <td>${u.limit}</td>
-        <td>${u.gossipRemaining ?? u.limit}</td>
         <td class="barcell"><span class="pbar ${st}"><i style="width:${pct}%"></i></span> ${pct}%</td>
         <td>${pill(st)}${st==="cool"&&u.coolMs?" "+(u.coolMs/1000).toFixed(1)+"s":""}</td>
       </tr>`;
     }
-    if (!users.length) gl += `<tr><td colspan="7" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
+    if (!live.length) gl += `<tr><td colspan="7" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
     gl += `</tbody></table>`;
     $("tbl-gossip-limit").innerHTML = gl;
 
     // central
     let h = `<table><thead><tr>
-      <th class="left">user</th><th>count</th><th>limit</th><th>left</th><th>fill</th><th>status</th>
+      <th class="left">user</th><th>count</th><th>allows</th><th>over</th><th>limit</th><th>fill</th><th>status</th>
     </tr></thead><tbody>`;
-    for (const u of users) {
+    for (const u of live) {
       const pct = Math.min(100, (u.ratio*100)|0);
-      h += `<tr class="${statusClass(u.status)}">
+      const asc = !seenC.has(u.userId) ? " ascend" : "";
+      seenC.add(u.userId);
+      h += `<tr class="${statusClass(u.status)}${asc}">
         <td class="left user">${u.userId} <span style="color:var(--dim)">${u.clientId}</span></td>
-        <td>${u.count}</td><td>${u.limit}</td><td>${u.remaining}</td>
+        <td>${u.count}</td>
+        <td>${u.centralAllows ?? 0}</td>
+        <td class="${(u.centralOver||0)>0?"hi":""}">${u.centralOver ?? 0}</td>
+        <td>${u.limit}</td>
         <td class="barcell"><span class="pbar ${u.status}"><i style="width:${pct}%"></i></span> ${pct}%</td>
         <td>${pill(u.status)}${u.status==="cool"?" "+(u.coolMs/1000).toFixed(1)+"s":""}</td>
       </tr>`;
     }
-    if (!users.length) h += `<tr><td colspan="6" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
+    if (!live.length) h += `<tr><td colspan="7" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
     h += `</tbody></table>`;
     $("tbl-central").innerHTML = h;
+    // drop left users from seen sets
+    const liveIds = new Set(live.map(u => u.userId));
+    for (const id of [...seenG]) if (!liveIds.has(id)) seenG.delete(id);
+    for (const id of [...seenC]) if (!liveIds.has(id)) seenC.delete(id);
 
     // gossip matrix
     let g = `<table><thead><tr><th class="left">user</th>`;
@@ -547,11 +618,13 @@
     $("d-rps").textContent = String(r.reqPerSec||0);
     $("d-gas").textContent = String(r.gossipAllowPerSec||0);
     $("d-cas").textContent = String(r.centralAllowPerSec||0);
-    $("d-gds").textContent = String(r.gossipDenyPerSec||0);
-    $("d-cds").textContent = String(r.centralDenyPerSec||0);
-    $("d-da").textContent = String(s.delta?.allowed ?? 0);
-    $("d-da").className = "v" + ((s.delta?.allowed||0)>0 ? " hi" : " ok");
-    $("d-do").textContent = String(s.delta?.overshoot ?? 0);
+    const os = s.overshoot || {};
+    $("d-gor").textContent = String(os.run?.gossip ?? s.gossip?.overshootSum ?? 0);
+    $("d-cor").textContent = String(os.run?.central ?? s.central?.overshootSum ?? 0);
+    $("d-do").textContent = String(os.run?.delta ?? s.delta?.overshoot ?? 0);
+    $("d-do").className = "v" + ((os.run?.delta||0)>0 ? " hi" : " ok");
+    $("d-gow").textContent = String(os.window?.gossip ?? 0);
+    $("d-cow").textContent = String(os.window?.central ?? 0);
     $("d-u").textContent = String((s.users||[]).filter(u=>u.slot>=0).length);
     // LB pick distribution in gossip status line
     if (s.lb?.perNode) {
@@ -562,9 +635,10 @@
     const ga = s.gossip?.allowed ?? 0, ca = s.central?.allowed ?? 0;
     $("g-a").textContent = String(ga);
     $("c-a").textContent = String(ca);
-    const go = Math.max(0, ga-lim), co = Math.max(0, ca-lim);
-    $("g-o").textContent = String(go);
-    $("c-o").textContent = String(co);
+    const go = s.gossip?.overshootSum ?? s.overshoot?.run?.gossip ?? 0;
+    const co = s.central?.overshootSum ?? s.overshoot?.run?.central ?? 0;
+    $("g-o").textContent = String(go) + (s.gossip?.overshootMax!=null ? " max"+s.gossip.overshootMax : "");
+    $("c-o").textContent = String(co) + (s.central?.overshootMax!=null ? " max"+s.central.overshootMax : "");
     $("g-o").className = "v" + (go?" hi":"");
     $("c-o").className = "v" + (co?" hi":"");
     $("g-t").textContent = String(s.gossip?.status?.currentTick ?? 0);
@@ -648,14 +722,81 @@
     await api("/api/store", { up: !cur });
     await refresh();
   };
-  $("b-compare").onclick = async () => {
+  function params() {
+    let seed = $("p-seed").value.trim();
+    const seedN = seed.startsWith("0x") ? parseInt(seed, 16) : Number(seed);
+    return {
+      limit: Number($("p-lim").value) || 10,
+      requests: Number($("p-n").value) || 200,
+      seed: Number.isFinite(seedN) ? seedN : 0x90551b,
+      lbPolicy: $("p-lb").value || "random",
+    };
+  }
+
+  function scoreTable(rows) {
+    let h = `<table><thead><tr><th class="left">scenario</th><th>allow</th><th>deny%</th><th>overΣ</th><th>max</th><th>p95</th><th>p99ms</th><th>cost</th></tr></thead><tbody>`;
+    for (const r of rows) {
+      h += `<tr><td class="left">${r.label}</td><td>${r.allow}</td><td>${r.deny}</td><td>${r.over}</td><td>${r.max}</td><td>${r.p95}</td><td>${r.p99}</td><td>${r.cost}</td></tr>`;
+      if (r.extra) h += `<tr><td colspan="8" class="left" style="color:var(--dim)">${r.extra}</td></tr>`;
+    }
+    return h + `</tbody></table>`;
+  }
+
+  function renderBench(data) {
+    const sc = data.scenarios || [];
+    const gRows = sc.map(s => ({
+      label: s.label,
+      allow: s.gossip.allowed,
+      deny: (s.gossip.denyRate*100).toFixed(0)+"%",
+      over: s.gossip.overshootSum,
+      max: s.gossip.overshootMax,
+      p95: s.gossip.overshootP95,
+      p99: s.gossip.latencyP99Ms.toFixed(2),
+      cost: s.gossip.costOps+" msg",
+      extra: s.id==="part-heal" ? `during over=${s.gossip.overshootDuring} · after=${s.gossip.overshootAfter}` : "",
+    }));
+    const cRows = sc.map(s => ({
+      label: s.label,
+      allow: s.central.allowed,
+      deny: (s.central.denyRate*100).toFixed(0)+"%",
+      over: s.central.overshootSum,
+      max: s.central.overshootMax,
+      p95: s.central.overshootP95,
+      p99: s.central.latencyP99Ms.toFixed(2),
+      cost: s.central.costOps+" ops",
+      extra: s.id==="part-heal" ? `during over=${s.central.overshootDuring} · after=${s.central.overshootAfter}` : "",
+    }));
+    const dRows = sc.map(s => ({
+      label: s.label,
+      allow: s.delta.allowed,
+      deny: (s.delta.denyRate*100).toFixed(0)+"pp",
+      over: s.delta.overshootSum,
+      max: "—", p95: "—", p99: "—", cost: "—",
+      extra: s.note,
+    }));
+    $("sc-g").innerHTML = scoreTable(gRows) +
+      `<div class="foot">AP path · overshoot under partition expected · cost=gossip msgs delivered</div>`;
+    $("sc-c").innerHTML = scoreTable(cRows) +
+      `<div class="foot">Exact while store up · fail-closed when down · cost=store INCR ops · edge-invariant</div>`;
+    $("sc-d").innerHTML = scoreTable(dRows) +
+      `<div class="foot">${(data.footnotes||[]).join(" · ")}<br/>seed=${data.params?.seed} N=${data.params?.requests} L=${data.params?.limit} LB=${data.params?.lbPolicy} · ${data.disclaimer||""}</div>`;
+  }
+
+  $("b-bench").onclick = async () => {
     running = false;
     await api("/api/live/stop", {});
-    const { scenarios, backend } = await api("/api/compare", {});
-    lastG = scenarios.map(s => `${s.scenario}:g=${s.gossipAllowed}`).join(" · ");
-    lastC = scenarios.map(s => `${s.scenario}:c=${s.centralAllowed}`).join(" · ");
-    await refresh();
-    $("err").textContent = `compare done (${backend})`;
+    $("err").textContent = "bench running…";
+    $("b-bench").disabled = true;
+    try {
+      const data = await api("/api/bench", params());
+      renderBench(data);
+      await refresh();
+      $("err").textContent = `bench done (${data.backend})`;
+    } catch (e) {
+      $("err").textContent = e.message;
+    } finally {
+      $("b-bench").disabled = false;
+    }
   };
 
   refresh();

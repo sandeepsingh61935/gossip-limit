@@ -61,6 +61,14 @@ export class Cluster {
    * One gossip round (architecture §3.5):
    * bump tick → onTick all → each live node push fanout.
    */
+  getGossipMsgCount(): number {
+    return this.network.getDeliveredCount();
+  }
+
+  resetGossipMsgCount(): void {
+    this.network.resetDeliveredCount();
+  }
+
   tick(): void {
     this.currentTick += 1;
     const tick = this.currentTick;
