@@ -34,13 +34,34 @@ In-process **network simulation** (not a multi-host deployment): each gateway no
 | Sticky sessions + local limit | Easy, uneven load, weak if clients spread |
 | **Gossip approximate quota** | Soft abuse throttle at many edges; no central hot key; AP-flavored |
 
+### Comparative analysis (in-repo)
+
+Same fixed load against **gossip** vs an **in-process Redis-style counter** (not a real Redis deploy):
+
+```bash
+npm run compare
+```
+
+| Concept | Gossip | Central (simulated) |
+|---------|--------|---------------------|
+| Global exactness | Approximate; overshoot OK | `allowed ≤ limit` while store up |
+| Shared hot key | No | Yes (one counter map) |
+| Partition | Components **over-allow** | Irrelevant to total (one store) |
+| Store / dependency down | Admits continue | **Fail-closed** denies (default) |
+| Node death | Counts expire via TTL; can under-count | Survives if store survives |
+
+Library seam: `Limiter` + `GossipLimiter` + `CentralLimiter` / `CentralStore`.
+
+Sim UI: mode **gossip | central** (see `docs/sim.html`).
+
 ## Quickstart
 
 ```bash
 npm install
-npm run verify   # tests + demo; must be green before resume claims
-npm test         # vitest kill-gates only
+npm run verify   # tests + demo + compare; must be green before resume claims
+npm test         # vitest kill-gates + central compare unit tests
 npm run demo     # mesh vs partition overshoot table
+npm run compare  # gossip vs central tradeoff table
 npm run bench    # in-process ops/s + heap snapshot → docs/bench.md
 ```
 

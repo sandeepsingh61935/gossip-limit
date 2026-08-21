@@ -272,6 +272,13 @@
     <span class="sep"></span>
     <label class="chk"><input type="checkbox" id="ck-tick" checked /> tick/req</label>
     <label class="chk" title="dim requests; emphasize gossip edges/packets"><input type="checkbox" id="ck-gsp" /> focus gossip</label>
+    <label class="chk">mode
+      <select id="sel-mode" title="gossip vs Redis-style central (simulated)">
+        <option value="gossip" selected>gossip</option>
+        <option value="central">central</option>
+      </select>
+    </label>
+    <label class="chk" id="lbl-store"><input type="checkbox" id="ck-store" checked /> store up</label>
     <label class="chk">route
       <select id="sel-route">
         <option value="random" selected>random</option>
@@ -341,6 +348,47 @@
   const JOIN_MEAN_MS = 1800;
   const LEAVE_MEAN_MS = 14000;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* Redis-style central store (in-process sim — not real Redis) */
+  const centralStore = {
+    up: true,
+    counts: new Map(),
+    allowedTotal: 0,
+    reset() {
+      this.up = true;
+      this.counts = new Map();
+      this.allowedTotal = 0;
+    },
+    get(u) { return this.counts.get(u) ?? 0; },
+    tryAllow(userId, limit) {
+      if (!this.up) {
+        return { allowed: false, estimate: limit, local: 0, limit }; // fail-closed
+      }
+      const cur = this.get(userId);
+      if (cur < limit) {
+        const next = cur + 1;
+        this.counts.set(userId, next);
+        this.allowedTotal += 1;
+        return { allowed: true, estimate: next, local: next, limit };
+      }
+      return { allowed: false, estimate: cur, local: cur, limit };
+    },
+  };
+
+  function limiterMode() {
+    return ($("sel-mode") && $("sel-mode").value) || "gossip";
+  }
+  function isCentral() { return limiterMode() === "central"; }
+  function syncStoreUi() {
+    const central = isCentral();
+    const lbl = $("lbl-store");
+    if (lbl) lbl.style.opacity = central ? "1" : "0.35";
+    const ck = $("ck-store");
+    if (ck) {
+      ck.disabled = !central;
+      if (central) centralStore.up = ck.checked;
+    }
+  }
 
   function makeRng(seed) {
     let t = seed >>> 0;
@@ -823,6 +871,8 @@
     }
     assignSlots();
     meterWin.buckets = [];
+    centralStore.reset();
+    syncStoreUi();
     const count = Math.max(MIN_N, Math.min(MAX_N, n ?? 3));
     cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
     rebuildLayout();
@@ -837,6 +887,11 @@
   function clientStatus(c, now) {
     if (c.coolUntil > now) {
       return { kind: "cool", ms: c.coolUntil - now };
+    }
+    if (isCentral()) {
+      if (!centralStore.up) return { kind: "lim", ms: 0 };
+      if (centralStore.get(c.userId) >= cluster.limit) return { kind: "lim", ms: 0 };
+      return { kind: "ok", ms: 0 };
     }
     // limited if any live node would deny (est >= limit) for this user
     let blocked = false;
@@ -853,8 +908,9 @@
     const live = cluster.live();
     $("m-n").textContent = live.length + "/" + MAX_N;
     $("m-u").textContent = clients.size + "/" + MAX_USERS;
-    $("m-or").textContent = String(cluster.oracle);
-    const ov = Math.max(0, cluster.oracle - cluster.limit);
+    const allowedTot = isCentral() ? centralStore.allowedTotal : cluster.oracle;
+    $("m-or").textContent = String(allowedTot);
+    const ov = Math.max(0, allowedTot - cluster.limit);
     $("m-ov").textContent = String(ov);
     $("m-ov").className = "v" + (ov > 0 ? " warn" : "");
     $("m-rps").textContent = String(meterRate("req"));
@@ -866,8 +922,13 @@
     for (const c of clients.values()) if (c.coolUntil > now) cooling++;
     $("m-cool").textContent = String(cooling);
     $("m-tk").textContent = String(cluster.currentTick);
-    $("m-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
-    $("m-md").className = "v" + (cluster.isolated ? " warn" : " ok");
+    if (isCentral()) {
+      $("m-md").textContent = centralStore.up ? "central" : "store↓";
+      $("m-md").className = "v" + (centralStore.up ? " ok" : " warn");
+    } else {
+      $("m-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
+      $("m-md").className = "v" + (cluster.isolated ? " warn" : " ok");
+    }
     $("m-ls").textContent = lastMsg;
     $("m-tape").textContent = gossipTape;
     $("d-focus").textContent = focusUser;
@@ -996,9 +1057,21 @@
 
   function completeRequest(id, userId) {
     const client = clients.get(userId);
-    if (!cluster.nodes.has(id)) return;
+    if (!cluster.nodes.has(id) && !isCentral()) return;
     // user may have left mid-flight — still apply if present in maps; skip cool-off update if gone
-    const d = cluster.request(id, userId);
+    let d;
+    if (isCentral()) {
+      syncStoreUi();
+      d = centralStore.tryAllow(userId, cluster.limit);
+      // mirror into node local for matrix visibility (display only; not used for central decision)
+      if (d.allowed && cluster.nodes.has(id)) {
+        const n = cluster.nodes.get(id);
+        n.local.set(userId, (n.local.get(userId) ?? 0) + 1);
+      }
+    } else {
+      if (!cluster.nodes.has(id)) return;
+      d = cluster.request(id, userId);
+    }
     focusUser = userId;
     flash[id] = { c: d.allowed ? C.allow : C.deny, t: 16 };
     if (d.allowed) shake = 2;
@@ -1022,7 +1095,7 @@
         client.backoffMs = COOL_BASE;
         client.coolUntil = 0;
       }
-      lastMsg = "ALLOW " + id + " " + userId + " E" + d.estimate;
+      lastMsg = (isCentral() ? "CENTRAL " : "") + "ALLOW " + id + " " + userId + " E" + d.estimate;
     } else {
       meterHit("deny");
       if (client) {
@@ -1032,11 +1105,14 @@
         client.backoffMs = Math.min(COOL_CAP, client.backoffMs * COOL_MULT);
         client.nextFire = client.coolUntil + loadRng() * 80;
       }
-      lastMsg = "DENY " + id + " " + userId + " cool " + ((client ? client.backoffMs / COOL_MULT : 0) / 1000).toFixed(1) + "s";
+      const why = isCentral() && !centralStore.up ? " store-down" : "";
+      lastMsg = (isCentral() ? "CENTRAL " : "") + "DENY " + id + " " + userId + why +
+        " cool " + ((client ? client.backoffMs / COOL_MULT : 0) / 1000).toFixed(1) + "s";
     }
 
     tableDirty = true;
-    if ($("ck-tick").checked) doTick();
+    // gossip tick only in gossip mode
+    if (!isCentral() && $("ck-tick").checked) doTick();
     else hud();
   }
 
@@ -1046,6 +1122,12 @@
    */
   function doTick(opts) {
     opts = opts || {};
+    if (isCentral()) {
+      lastMsg = "central mode — no gossip tick";
+      gossipTape = "(central: no fanout)";
+      hud();
+      return;
+    }
     const slow = !!(opts.slow || gspSlowMo) && !reduceMotion;
     gspSlowMo = false;
 
@@ -1499,6 +1581,19 @@
   };
   $("sel-limit").onchange = () => { cluster.setLimit(limitVal()); tableDirty = true; hud(); };
   $("sel-route").onchange = () => { lastMsg = "route=" + routeMode(); hud(); };
+  $("sel-mode").onchange = () => {
+    syncStoreUi();
+    lastMsg = "mode=" + limiterMode();
+    tableDirty = true;
+    hud();
+  };
+  $("ck-store").onchange = () => {
+    if (!isCentral()) return;
+    centralStore.up = $("ck-store").checked;
+    lastMsg = centralStore.up ? "store up" : "store DOWN fail-closed";
+    tableDirty = true;
+    hud();
+  };
   $("b-run").onclick = () => {
     if (busy) return;
     running = !running;

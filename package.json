@@ -9,8 +9,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "demo": "tsx scripts/demo.ts",
+    "compare": "tsx scripts/compare.ts",
     "bench": "node --expose-gc --import tsx scripts/bench.ts",
-    "verify": "npm test && npm run demo"
+    "verify": "npm test && npm run demo && npm run compare"
   },
   "engines": {
     "node": ">=18"
