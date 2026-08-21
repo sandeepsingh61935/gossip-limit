@@ -19,6 +19,7 @@
       --allow: #ffc94a;
       --deny: #ff7a68;
       --user: #b8f090;
+      --cool: #ff9f6b;
       --req: #ffc94a;
       --gsp: #7ec8ff;
       --font: "IBM Plex Mono", ui-monospace, monospace;
@@ -30,24 +31,25 @@
       font-family: var(--font);
       font-size: 12px;
       display: grid;
-      grid-template-rows: auto 1fr auto;
+      grid-template-rows: auto minmax(200px, 1fr) auto auto;
       min-height: 100%;
+      min-height: 100dvh;
     }
     .bar {
       display: flex; flex-wrap: wrap; align-items: center;
       gap: 0.35rem 0.45rem;
-      padding: 0.5rem 0.75rem;
+      padding: 0.45rem 0.7rem;
       background: var(--panel);
       border-bottom: 3px solid var(--line);
     }
     .bar h1 {
       font-family: var(--px);
-      font-size: 1.15rem;
+      font-size: 1.1rem;
       font-weight: 700;
-      margin-right: 0.4rem;
+      margin-right: 0.35rem;
     }
     .bar h1 em { font-style: normal; color: var(--wire); }
-    .sep { width: 3px; height: 1.15rem; background: var(--line); margin: 0 0.15rem; }
+    .sep { width: 3px; height: 1.1rem; background: var(--line); margin: 0 0.1rem; }
     button, select {
       font-family: var(--font);
       font-size: 11px;
@@ -55,7 +57,7 @@
       color: var(--ink);
       background: #352844;
       border: 3px solid var(--line);
-      padding: 0.35rem 0.55rem;
+      padding: 0.3rem 0.5rem;
       cursor: pointer;
     }
     button:hover, select:hover { border-color: var(--wire); background: #423455; }
@@ -65,10 +67,11 @@
     button.hot { border-color: var(--cut); color: #ffb0c4; }
     button:disabled { opacity: 0.35; cursor: not-allowed; }
     label.chk {
-      display: inline-flex; align-items: center; gap: 0.3rem;
+      display: inline-flex; align-items: center; gap: 0.28rem;
       color: var(--dim); user-select: none;
     }
     label.chk input { accent-color: var(--wire); }
+
     #wrap {
       position: relative;
       min-height: 0;
@@ -87,50 +90,130 @@
       box-shadow: 6px 6px 0 #08060c;
       cursor: crosshair;
     }
-    .foot {
+
+    /* live meters */
+    .meters {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-      gap: 3px;
+      grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+      gap: 2px;
       background: var(--line);
       border-top: 3px solid var(--line);
     }
-    .foot > div { background: var(--panel); padding: 0.45rem 0.6rem; min-width: 0; }
-    .foot .k { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
-    .foot .v {
+    .meters > div {
+      background: var(--panel);
+      padding: 0.4rem 0.5rem;
+      min-width: 0;
+    }
+    .meters .k {
+      color: var(--dim);
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .meters .v {
       font-family: var(--px);
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 700;
-      margin-top: 0.1rem;
+      margin-top: 0.08rem;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .foot .v.warn { color: var(--deny); }
-    .foot .v.ok { color: var(--wire); }
-    .foot .v.gold { color: var(--allow); }
-    .legend {
-      position: absolute;
-      left: 0.75rem;
-      bottom: 0.75rem;
+    .meters .v.warn { color: var(--deny); }
+    .meters .v.ok { color: var(--wire); }
+    .meters .v.gold { color: var(--allow); }
+    .meters .v.cool { color: var(--cool); }
+
+    /* bottom drawer: status + matrix */
+    .drawer {
+      background: var(--panel);
+      border-top: 3px solid var(--line);
+      max-height: min(38vh, 320px);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 0;
+    }
+    .drawer-head {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.45rem 0.75rem;
-      font-size: 11px;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      padding: 0.4rem 0.65rem;
+      border-bottom: 2px solid var(--line);
       color: var(--dim);
-      pointer-events: none;
-      background: rgba(20, 16, 28, 0.85);
-      border: 2px solid var(--line);
-      padding: 0.35rem 0.55rem;
+      font-size: 11px;
     }
-    .legend b { font-weight: 600; }
-    .legend .u { color: var(--user); }
-    .legend .r { color: var(--req); }
-    .legend .g { color: var(--gsp); }
-    .legend .a { color: var(--allow); }
-    .legend .d { color: var(--deny); }
+    .drawer-head strong { color: var(--ink); font-weight: 600; }
+    .drawer-body {
+      overflow: auto;
+      padding: 0.45rem 0.55rem 0.65rem;
+      min-height: 0;
+    }
+    table.matrix {
+      border-collapse: collapse;
+      width: max-content;
+      min-width: 100%;
+      font-size: 11px;
+    }
+    table.matrix th, table.matrix td {
+      border: 1px solid var(--line);
+      padding: 0.28rem 0.4rem;
+      text-align: center;
+      white-space: nowrap;
+    }
+    table.matrix th {
+      background: #1a1424;
+      color: var(--dim);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    table.matrix th.rowhead, table.matrix td.rowhead {
+      text-align: left;
+      position: sticky;
+      left: 0;
+      background: #1e1628;
+      z-index: 2;
+      min-width: 7.5rem;
+    }
+    table.matrix th.rowhead { z-index: 3; }
+    table.matrix td.num { font-variant-numeric: tabular-nums; color: var(--ink); }
+    table.matrix td.zero { color: #5a4a68; }
+    table.matrix tr.cool td.rowhead { color: var(--cool); }
+    table.matrix tr.lim td.rowhead { color: var(--deny); }
+    table.matrix .st {
+      display: inline-block;
+      min-width: 4.5rem;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    table.matrix .st.ok { color: var(--wire); }
+    table.matrix .st.cool { color: var(--cool); }
+    table.matrix .st.lim { color: var(--deny); }
+    table.matrix .bar {
+      display: inline-block;
+      width: 36px;
+      height: 6px;
+      background: #0c0a12;
+      border: 1px solid var(--line);
+      vertical-align: middle;
+      margin-left: 0.25rem;
+    }
+    table.matrix .bar > i {
+      display: block;
+      height: 100%;
+      background: var(--cool);
+    }
+    .empty-hint {
+      color: var(--dim);
+      padding: 0.75rem;
+      font-size: 11px;
+    }
+
     @media (max-width: 700px) {
       .bar h1 { width: 100%; }
-      .legend { display: none; }
+      body { grid-template-rows: auto minmax(160px, 1fr) auto auto; }
     }
   </style>
 </head>
@@ -155,7 +238,7 @@
     <span class="sep"></span>
     <label class="chk"><input type="checkbox" id="ck-tick" checked /> tick/req</label>
     <label class="chk">route
-      <select id="sel-route" title="how clients pick a gateway">
+      <select id="sel-route">
         <option value="random" selected>random</option>
         <option value="sticky">sticky</option>
         <option value="rr">round-robin</option>
@@ -173,55 +256,54 @@
   </div>
 
   <div id="wrap">
-    <canvas id="c" width="880" height="480" aria-label="user to cluster simulation"></canvas>
-    <div class="legend">
-      <span class="u"><b>■</b> users</span>
-      <span class="r"><b>■</b> request</span>
-      <span class="g"><b>■</b> gossip</span>
-      <span class="a"><b>■</b> allow</span>
-      <span class="d"><b>■</b> deny</span>
-    <span>bars: local/est for active user</span>
-      <span>route: random by default</span>
-    </div>
+    <canvas id="c" width="880" height="440" aria-label="user to cluster simulation"></canvas>
   </div>
 
-  <div class="foot">
-    <div><div class="k">nodes</div><div class="v" id="f-n">3</div></div>
-    <div><div class="k">oracle</div><div class="v gold" id="f-or">0</div></div>
-    <div><div class="k">overshoot</div><div class="v" id="f-ov">0</div></div>
-    <div><div class="k">tick</div><div class="v" id="f-tk">0</div></div>
-    <div><div class="k">mesh</div><div class="v ok" id="f-md">full</div></div>
-    <div><div class="k">edges</div><div class="v" id="f-ed">—</div></div>
-    <div><div class="k">local</div><div class="v" id="f-lo">—</div></div>
-    <div><div class="k">estimate</div><div class="v" id="f-es">—</div></div>
-    <div><div class="k">last</div><div class="v" id="f-ls">—</div></div>
+  <div class="meters" id="meters">
+    <div><div class="k">nodes</div><div class="v" id="m-n">3</div></div>
+    <div><div class="k">users</div><div class="v" id="m-u">0</div></div>
+    <div><div class="k">oracle</div><div class="v gold" id="m-or">0</div></div>
+    <div><div class="k">overshoot</div><div class="v" id="m-ov">0</div></div>
+    <div><div class="k">req/s</div><div class="v" id="m-rps">0</div></div>
+    <div><div class="k">allow/s</div><div class="v gold" id="m-aps">0</div></div>
+    <div><div class="k">deny/s</div><div class="v warn" id="m-dps">0</div></div>
+    <div><div class="k">gossip/s</div><div class="v ok" id="m-gps">0</div></div>
+    <div><div class="k">in-flight</div><div class="v" id="m-if">0</div></div>
+    <div><div class="k">cooling</div><div class="v cool" id="m-cool">0</div></div>
+    <div><div class="k">tick</div><div class="v" id="m-tk">0</div></div>
+    <div><div class="k">mesh</div><div class="v ok" id="m-md">full</div></div>
+    <div><div class="k">last</div><div class="v" id="m-ls">—</div></div>
+  </div>
+
+  <div class="drawer">
+    <div class="drawer-head">
+      <span>per-node <strong>local[user]</strong> · client cool-off is sim-side (not in estimate)</span>
+      <span>focus <strong id="d-focus">—</strong></span>
+      <span>window <strong id="d-win">0</strong></span>
+    </div>
+    <div class="drawer-body" id="drawer-body">
+      <div class="empty-hint">run the sim — matrix fills as users join</div>
+    </div>
   </div>
 
   <script>
 (() => {
   "use strict";
 
-  /* ── domain (cluster semantics) ─────────────────────────── */
+  /* ── constants (grill lock) ───────────────────────────── */
   const FANOUT = 2;
   const TTL = 3;
   const DEMO_SEED = 0x90551b;
   const DEMO_N = 30;
   const MIN_N = 1;
-  const MAX_N = 16;
-  const CLIENT_N = 5; // concurrent clients
+  const MAX_N = 12;
+  const MAX_USERS = 12;
+  const COOL_BASE = 400;
+  const COOL_CAP = 2500;
+  const COOL_MULT = 2;
+  const JOIN_MEAN_MS = 1800;
+  const LEAVE_MEAN_MS = 14000;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /** Clients: independent actors, each with own userId quota key. */
-  const CLIENTS = Array.from({ length: CLIENT_N }, (_, i) => ({
-    id: "c" + (i + 1),
-    userId: "u" + (i + 1),
-    // sticky home gateway index (recomputed against live set)
-    stickySalt: (i * 17 + 3) | 0,
-    // next fire time offset when running (ms, jittered)
-    nextFire: 0,
-    rateMs: 280 + i * 70, // different mean rates
-    lit: 0,
-  }));
 
   function makeRng(seed) {
     let t = seed >>> 0;
@@ -239,7 +321,13 @@
   function idsN(n) {
     return Array.from({ length: n }, (_, i) => "n" + (i + 1));
   }
+  function expMs(mean, rng) {
+    // exponential: -mean * ln(U)
+    const u = Math.max(1e-9, rng());
+    return -mean * Math.log(u);
+  }
 
+  /* ── cluster domain ───────────────────────────────────── */
   class Node {
     constructor(id, limit, onAllow) {
       this.id = id;
@@ -294,12 +382,6 @@
       }
     }
     getLocal(u) { return this.local.get(u) ?? 0; }
-    /** Sum of all local admits across users (for fleet HUD). */
-    localSum() {
-      let s = 0;
-      for (const v of this.local.values()) s += v;
-      return s;
-    }
   }
 
   class Cluster {
@@ -356,9 +438,7 @@
         for (const p of this.pickPeers(n.id)) {
           if (!this.canDeliver(n.id, p)) continue;
           this.nodes.get(p).ingest(msg, t);
-          let weight = 0;
-          for (const v of msg.counts.values()) weight += v;
-          del.push({ from: n.id, to: p, n: weight });
+          del.push({ from: n.id, to: p });
         }
       }
       return del;
@@ -369,10 +449,7 @@
       this.linkAll();
       return true;
     }
-    heal() {
-      this.isolated = null;
-      this.linkAll();
-    }
+    heal() { this.isolated = null; this.linkAll(); }
     kill(id) {
       if (!this.nodes.has(id)) return false;
       this.nodes.delete(id);
@@ -407,17 +484,73 @@
     rollover() { for (const n of this.nodes.values()) n.rollover(); }
     live() { return [...this.nodes.keys()]; }
     edgeCount() { return this.edges.size; }
+    windowId() {
+      const n = this.nodes.values().next().value;
+      return n ? n.windowStart : 0;
+    }
   }
 
-  /* ── canvas (high internal res, nearest scale) ──────────── */
-  // logical pixel grid — larger cells = readable text
-  const BW = 440; // buffer width
-  const BH = 240; // buffer height
-  const SCALE = 2; // display = 880×480
+  /* ── clients (churn + cool-off) ────────────────────────── */
+  /**
+   * Client = sim-side actor.
+   * coolUntil: timestamp ms; backoffMs grows on deny, resets on allow.
+   * Counts on nodes are NOT cleared on leave (fixed window).
+   */
+  let userSeq = 0;
+  /** @type {Map<string, object>} */
+  let clients = new Map(); // userId -> client
+  let nextJoinAt = 0;
+
+  function makeClient(rng, now) {
+    userSeq += 1;
+    const userId = "u" + userSeq;
+    return {
+      id: "c" + userSeq,
+      userId,
+      stickySalt: (userSeq * 17 + 3) | 0,
+      rateMs: 320 + rng() * 420,
+      nextFire: now + rng() * 200,
+      leaveAt: now + expMs(LEAVE_MEAN_MS, rng),
+      coolUntil: 0,
+      backoffMs: COOL_BASE,
+      denies: 0,
+      allows: 0,
+      lit: 0,
+      slot: -1, // layout slot 0..MAX_USERS-1
+    };
+  }
+
+  /* ── live meters ──────────────────────────────────────── */
+  const meterWin = {
+    t0: performance.now(),
+    req: 0,
+    allow: 0,
+    deny: 0,
+    gsp: 0,
+    // rolling 1s buckets
+    buckets: [], // {t, req, allow, deny, gsp}
+  };
+  function meterHit(kind) {
+    const t = performance.now();
+    meterWin[kind] = (meterWin[kind] || 0) + 1;
+    meterWin.buckets.push({ t, kind });
+    // prune > 1.2s
+    const cut = t - 1200;
+    while (meterWin.buckets.length && meterWin.buckets[0].t < cut) meterWin.buckets.shift();
+  }
+  function meterRate(kind) {
+    const t = performance.now();
+    const cut = t - 1000;
+    let n = 0;
+    for (const b of meterWin.buckets) if (b.t >= cut && b.kind === kind) n++;
+    return n;
+  }
+
+  /* ── canvas ───────────────────────────────────────────── */
+  const BW = 440, BH = 220, SCALE = 2;
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-
   const buf = document.createElement("canvas");
   buf.width = BW;
   buf.height = BH;
@@ -432,13 +565,13 @@
     ink: "#f4ecdf",
     dim: "#8a7a9a",
     wire: "#3a8f84",
-    wireHi: "#5fd0c0",
     cut: "#e07090",
     gw: "#d4b07a",
     gwHi: "#f0dcb0",
     gwDk: "#8a7048",
     allow: "#ffc94a",
     deny: "#ff7a68",
+    cool: "#ff9f6b",
     user: "#b8f090",
     userDk: "#5a8a40",
     req: "#ffc94a",
@@ -448,63 +581,44 @@
     lb: "#c0b0e0",
   };
 
-  /* tiny 3×5 digit/letter blit for crisp labels */
   const GLYPH = {
-    "0": ["111","101","101","101","111"],
-    "1": ["010","110","010","010","111"],
-    "2": ["111","001","111","100","111"],
-    "3": ["111","001","111","001","111"],
-    "4": ["101","101","111","001","001"],
-    "5": ["111","100","111","001","111"],
-    "6": ["111","100","111","101","111"],
-    "7": ["111","001","010","010","010"],
-    "8": ["111","101","111","101","111"],
-    "9": ["111","101","111","001","111"],
-    "n": ["000","000","110","101","101"],
-    "L": ["100","100","100","100","111"],
-    "E": ["111","100","110","100","111"],
-    "A": ["010","101","111","101","101"],
-    "D": ["110","101","101","101","110"],
-    "/": ["001","001","010","100","100"],
-    ":": ["000","010","000","010","000"],
-    " ": ["000","000","000","000","000"],
-    "u": ["000","000","101","101","111"],
-    "s": ["000","011","110","001","110"],
-    "e": ["000","111","111","100","111"],
-    "r": ["000","110","101","100","100"],
-    "R": ["110","101","110","101","101"],
-    "q": ["000","111","101","111","001"],
-    "G": ["111","100","101","101","111"],
-    "O": ["111","101","101","101","111"],
-    "S": ["111","100","111","001","111"],
-    "P": ["111","101","111","100","100"],
-    "I": ["111","010","010","010","111"],
-    "T": ["111","010","010","010","010"],
-    "C": ["111","100","100","100","111"],
-    "H": ["101","101","111","101","101"],
-    "F": ["111","100","110","100","100"],
-    "M": ["101","111","111","101","101"],
-    "W": ["101","101","101","111","101"],
-    "B": ["110","101","110","101","110"],
-    "V": ["101","101","101","101","010"],
-    "Y": ["101","101","010","010","010"],
-    "K": ["101","101","110","101","101"],
-    "N": ["101","111","111","111","101"],
-    "-": ["000","000","111","000","000"],
-    ">": ["100","010","001","010","100"],
-    "+": ["000","010","111","010","000"],
-    "x": ["000","101","010","101","000"],
-    "=": ["000","111","000","111","000"],
+    "0":["111","101","101","101","111"],"1":["010","110","010","010","111"],
+    "2":["111","001","111","100","111"],"3":["111","001","111","001","111"],
+    "4":["101","101","111","001","001"],"5":["111","100","111","001","111"],
+    "6":["111","100","111","101","111"],"7":["111","001","010","010","010"],
+    "8":["111","101","111","101","111"],"9":["111","101","111","001","111"],
+    "n":["000","000","110","101","101"],"u":["000","000","101","101","111"],
+    "c":["000","000","111","100","111"],"L":["100","100","100","100","111"],
+    "E":["111","100","110","100","111"],"A":["010","101","111","101","101"],
+    "D":["110","101","101","101","110"],"R":["110","101","110","101","101"],
+    "N":["101","111","111","111","101"],"S":["111","100","111","001","111"],
+    "T":["111","010","010","010","010"],"O":["111","101","101","101","111"],
+    "P":["111","101","111","100","100"],"I":["111","010","010","010","111"],
+    "F":["111","100","110","100","100"],"M":["101","111","111","101","101"],
+    "G":["111","100","101","101","111"],"H":["101","101","111","101","101"],
+    "B":["110","101","110","101","110"],"W":["101","101","101","111","101"],
+    "Y":["101","101","010","010","010"],"K":["101","101","110","101","101"],
+    "V":["101","101","101","101","010"],"X":["101","101","010","101","101"],
+    "U":["101","101","101","101","111"],"C":["111","100","100","100","111"],
+    " ":["000","000","000","000","000"],"-":["000","000","111","000","000"],
+    ">":["100","010","001","010","100"],"+":["000","010","111","010","000"],
+    "/":["001","001","010","100","100"],":":["000","010","000","010","000"],
+    ".":["000","000","000","000","010"],"=":["000","111","000","111","000"],
+    "s":["000","011","110","001","110"],"e":["000","111","111","100","111"],
+    "r":["000","110","101","100","100"],"q":["000","111","101","111","001"],
+    "t":["010","111","010","010","011"],"i":["010","000","010","010","010"],
+    "o":["000","111","101","101","111"],"a":["000","011","101","111","101"],
+    "m":["000","000","111","111","101"],"h":["100","100","110","101","101"],
+    "l":["110","010","010","010","111"],"f":["011","010","111","010","010"],
+    "x":["000","101","010","101","000"],"d":["001","001","011","101","011"],
+    "y":["000","101","101","011","001"],"k":["100","101","110","101","101"],
+    "p":["000","110","101","110","100"],"b":["100","100","110","101","110"],
+    "g":["000","111","101","011","001"],"w":["000","101","101","111","101"],
+    "v":["000","101","101","101","010"],"z":["000","111","010","100","111"],
   };
 
-  function pset(x, y, c) {
-    g.fillStyle = c;
-    g.fillRect(x | 0, y | 0, 1, 1);
-  }
-  function rect(x, y, w, h, c) {
-    g.fillStyle = c;
-    g.fillRect(x | 0, y | 0, w | 0, h | 0);
-  }
+  function pset(x, y, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, 1, 1); }
+  function rect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w | 0, h | 0); }
   function line(x0, y0, x1, y1, c, thick) {
     x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
     let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
@@ -512,10 +626,7 @@
     let err = dx + dy;
     for (;;) {
       pset(x0, y0, c);
-      if (thick) {
-        pset(x0 + 1, y0, c);
-        pset(x0, y0 + 1, c);
-      }
+      if (thick) { pset(x0 + 1, y0, c); pset(x0, y0 + 1, c); }
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 >= dy) { err += dy; x0 += sx; }
@@ -525,52 +636,92 @@
   function blit(str, x, y, c, scale) {
     scale = scale || 1;
     let ox = x;
-    const s = String(str);
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      const rows = GLYPH[ch] || GLYPH[" "] || ["111","101","111","101","111"];
+    for (const ch of String(str)) {
+      const rows = GLYPH[ch] || GLYPH["?"] || ["111","101","111","101","111"];
+      // fallback box for unknown
+      const r = GLYPH[ch] ? rows : ["111","101","010","000","010"];
       for (let row = 0; row < 5; row++) {
         for (let col = 0; col < 3; col++) {
-          if (rows[row][col] === "1") {
-            rect(ox + col * scale, y + row * scale, scale, scale, c);
-          }
+          if ((r[row] || "000")[col] === "1") rect(ox + col * scale, y + row * scale, scale, scale, c);
         }
       }
       ox += 4 * scale;
     }
   }
 
-  /* layout regions */
-  // left: users, mid: load balancer, right: gateway ring
-  const ZONE = {
-    userX: 18,
-    lbX: 100,
-    fleetCx: 290,
-    fleetCy: 118,
-  };
+  const ZONE = { userX: 14, lbX: 96, fleetCx: 292, fleetCy: 108 };
 
   let cluster = new Cluster(idsN(3), 10, DEMO_SEED);
-  let layout = {}; // gateway positions
-  let rrCursor = 0; // only for explicit rr route mode
+  let layout = {};
+  let rrCursor = 0;
   let running = false;
   let busy = false;
   let lastMsg = "—";
   let flash = {};
-  let packets = []; // {kind:'req'|'gsp'|'dec', ...}
+  let packets = [];
+  let pendingArrivals = [];
   let shake = 0;
   let meshScore = null;
   let partScore = null;
-  /** userId shown on gateway bars (last request's user) */
-  let focusUser = CLIENTS[0].userId;
+  let focusUser = "—";
   let loadRng = makeRng(0xA11ce);
+  let tableDirty = true;
+  let lastTableHtml = "";
 
   const $ = (id) => document.getElementById(id);
   function limitVal() { return Number($("sel-limit").value); }
   function routeMode() { return $("sel-route").value || "random"; }
 
-  function pickClient() {
-    // weighted-ish: random client (uneven traffic)
-    return CLIENTS[(loadRng() * CLIENTS.length) | 0];
+  function rebuildLayout() {
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    layout = {};
+    const n = live.length;
+    const cx = ZONE.fleetCx, cy = ZONE.fleetCy;
+    if (n === 1) { layout[live[0]] = { x: cx - 16, y: cy - 14 }; return; }
+    const R = Math.min(72, 34 + n * 3.2);
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      layout[live[i]] = {
+        x: (cx + Math.cos(ang) * R - 16) | 0,
+        y: (cy + Math.sin(ang) * R * 0.8 - 12) | 0,
+      };
+    }
+  }
+
+  function assignSlots() {
+    const used = new Set([...clients.values()].map((c) => c.slot).filter((s) => s >= 0));
+    for (const c of clients.values()) {
+      if (c.slot >= 0) continue;
+      for (let s = 0; s < MAX_USERS; s++) {
+        if (!used.has(s)) { c.slot = s; used.add(s); break; }
+      }
+    }
+  }
+
+  function fillNodeSelect(prefer) {
+    const sel = $("node-sel");
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const cur = prefer && live.includes(prefer) ? prefer : sel.value;
+    sel.innerHTML = "";
+    for (const id of live) {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = id;
+      sel.appendChild(o);
+    }
+    if (live.includes(cur)) sel.value = cur;
+    else if (live.length) sel.value = live[0];
+    $("b-add").disabled = live.length >= MAX_N || busy;
+    $("b-sub").disabled = live.length <= MIN_N || busy;
+    $("b-kill").disabled = !live.length || busy;
+    $("b-part").disabled = live.length < 2 || busy;
+  }
+
+  function targetId() { return $("node-sel").value || cluster.live()[0]; }
+  function gwPos(id) {
+    const p = layout[id];
+    if (!p) return null;
+    if (cluster.isolated === id) return { x: p.x + 12, y: p.y - 8 };
+    return p;
   }
 
   function pickGateway(client) {
@@ -583,62 +734,10 @@
       return id;
     }
     if (mode === "sticky") {
-      // stable mapping client → gateway (session affinity)
       const sorted = live.slice().sort((a, b) => numOf(a) - numOf(b));
       return sorted[client.stickySalt % sorted.length];
     }
-    // random anycast / LB without affinity
     return live[(loadRng() * live.length) | 0];
-  }
-
-  function rebuildLayout() {
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    const n = live.length;
-    layout = {};
-    const cx = ZONE.fleetCx;
-    const cy = ZONE.fleetCy;
-    if (n === 1) {
-      layout[live[0]] = { x: cx - 16, y: cy - 14 };
-      return;
-    }
-    const R = Math.min(78, 36 + n * 3.5);
-    for (let i = 0; i < n; i++) {
-      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      layout[live[i]] = {
-        x: (cx + Math.cos(ang) * R - 16) | 0,
-        y: (cy + Math.sin(ang) * R * 0.82 - 12) | 0,
-      };
-    }
-  }
-
-  function fillNodeSelect(prefer) {
-    const sel = $("node-sel");
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    const cur = prefer && live.includes(prefer) ? prefer : sel.value;
-    sel.innerHTML = "";
-    for (const id of live) {
-      const o = document.createElement("option");
-      o.value = id;
-      o.textContent = id;
-      sel.appendChild(o);
-    }
-    if (live.includes(cur)) sel.value = cur;
-    else if (live.length) sel.value = live[0];
-    $("b-add").disabled = live.length >= MAX_N || busy;
-    $("b-sub").disabled = live.length <= MIN_N || busy;
-    $("b-kill").disabled = !live.length || busy;
-    $("b-part").disabled = live.length < 2 || busy;
-  }
-
-  function targetId() {
-    return $("node-sel").value || cluster.live()[0];
-  }
-
-  function gwPos(id) {
-    const p = layout[id];
-    if (!p) return null;
-    if (cluster.isolated === id) return { x: p.x + 14, y: p.y - 10 };
-    return p;
   }
 
   function reset(n, seed) {
@@ -647,121 +746,231 @@
     $("b-run").textContent = "run";
     rrCursor = 0;
     packets = [];
+    pendingArrivals = [];
     flash = {};
     meshScore = partScore = null;
-    pendingArrivals.length = 0;
+    clients = new Map();
+    userSeq = 0;
     loadRng = makeRng((seed ?? DEMO_SEED) ^ 0xC1e);
-    const t0 = performance.now();
-    for (const c of CLIENTS) {
-      c.lit = 0;
-      // stagger first fire so they don't lock-step
-      c.nextFire = t0 + loadRng() * c.rateMs;
+    const now = performance.now();
+    nextJoinAt = now + 200;
+    // seed a few users
+    for (let i = 0; i < 3; i++) {
+      const c = makeClient(loadRng, now);
+      c.nextFire = now + loadRng() * 300;
+      clients.set(c.userId, c);
     }
-    const fallback = 3;
-    const count = Math.max(MIN_N, Math.min(MAX_N, n ?? fallback));
+    assignSlots();
+    meterWin.buckets = [];
+    const count = Math.max(MIN_N, Math.min(MAX_N, n ?? 3));
     cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
     rebuildLayout();
     fillNodeSelect();
-    focusUser = CLIENTS[0].userId;
-    lastMsg = "reset x" + count + " route=" + routeMode();
+    focusUser = [...clients.keys()][0] || "—";
+    lastMsg = "reset";
+    tableDirty = true;
     hud();
+    renderTable(true);
+  }
+
+  function clientStatus(c, now) {
+    if (c.coolUntil > now) {
+      return { kind: "cool", ms: c.coolUntil - now };
+    }
+    // limited if any live node would deny (est >= limit) for this user
+    let blocked = false;
+    for (const id of cluster.live()) {
+      const n = cluster.nodes.get(id);
+      if (n && n.estimate(c.userId) >= cluster.limit) { blocked = true; break; }
+    }
+    if (blocked) return { kind: "lim", ms: 0 };
+    return { kind: "ok", ms: 0 };
   }
 
   function hud() {
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    const u = focusUser;
-    $("f-n").textContent = live.length + "/" + MAX_N;
-    $("f-or").textContent = String(cluster.oracle);
+    const now = performance.now();
+    const live = cluster.live();
+    $("m-n").textContent = live.length + "/" + MAX_N;
+    $("m-u").textContent = clients.size + "/" + MAX_USERS;
+    $("m-or").textContent = String(cluster.oracle);
     const ov = Math.max(0, cluster.oracle - cluster.limit);
-    $("f-ov").textContent = String(ov);
-    $("f-ov").className = "v" + (ov > 0 ? " warn" : "");
-    $("f-tk").textContent = String(cluster.currentTick);
-    $("f-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
-    $("f-md").className = "v" + (cluster.isolated ? " warn" : " ok");
-    $("f-ed").textContent = String(cluster.edgeCount());
-    // per focus user (quota key) + total admits on node
-    if (live.length <= 6) {
-      $("f-lo").textContent = u + " " + live.map((id) => id.slice(1) + ":" + cluster.nodes.get(id).getLocal(u)).join(" ");
-      $("f-es").textContent = live.map((id) => id.slice(1) + "=" + cluster.nodes.get(id).estimate(u)).join(" ");
-    } else {
-      const locs = live.map((id) => cluster.nodes.get(id).getLocal(u));
-      const ests = live.map((id) => cluster.nodes.get(id).estimate(u));
-      const sum = (a) => a.reduce((x, y) => x + y, 0);
-      $("f-lo").textContent = u + " sum " + sum(locs);
-      $("f-es").textContent = "sum " + sum(ests);
-    }
-    $("f-ls").textContent = lastMsg;
+    $("m-ov").textContent = String(ov);
+    $("m-ov").className = "v" + (ov > 0 ? " warn" : "");
+    $("m-rps").textContent = String(meterRate("req"));
+    $("m-aps").textContent = String(meterRate("allow"));
+    $("m-dps").textContent = String(meterRate("deny"));
+    $("m-gps").textContent = String(meterRate("gsp"));
+    $("m-if").textContent = String(pendingArrivals.length);
+    let cooling = 0;
+    for (const c of clients.values()) if (c.coolUntil > now) cooling++;
+    $("m-cool").textContent = String(cooling);
+    $("m-tk").textContent = String(cluster.currentTick);
+    $("m-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
+    $("m-md").className = "v" + (cluster.isolated ? " warn" : " ok");
+    $("m-ls").textContent = lastMsg;
+    $("d-focus").textContent = focusUser;
+    $("d-win").textContent = String(cluster.windowId());
   }
 
-  /**
-   * Emit one client request into the fleet.
-   * @param {object} [opts]
-   * @param {string} [opts.gwId] force gateway (click on node)
-   * @param {object} [opts.client] force client
-   */
+  function renderTable(force) {
+    if (!force && !tableDirty) return;
+    tableDirty = false;
+    const body = $("drawer-body");
+    const now = performance.now();
+    const nodes = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const users = [...clients.values()].sort((a, b) => numOf(a.userId.replace("u", "n")) - numOf(b.userId.replace("u", "n")));
+    // stable sort by user number
+    users.sort((a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10));
+
+    if (!users.length || !nodes.length) {
+      body.innerHTML = '<div class="empty-hint">no active users — hit run or wait for joins</div>';
+      lastTableHtml = body.innerHTML;
+      return;
+    }
+
+    let html = '<table class="matrix"><thead><tr><th class="rowhead">user</th>';
+    for (const id of nodes) html += "<th>" + id + "</th>";
+    html += "<th>ΣL</th><th>maxE</th><th>status</th></tr></thead><tbody>";
+
+    for (const c of users) {
+      const st = clientStatus(c, now);
+      const rowCls = st.kind === "cool" ? "cool" : st.kind === "lim" ? "lim" : "";
+      html += '<tr class="' + rowCls + '">';
+      html += '<td class="rowhead">' + c.userId + ' <span style="color:#6a5a78">' + c.id + "</span></td>";
+      let sumL = 0, maxE = 0;
+      for (const id of nodes) {
+        const n = cluster.nodes.get(id);
+        const loc = n.getLocal(c.userId);
+        const est = n.estimate(c.userId);
+        sumL += loc;
+        if (est > maxE) maxE = est;
+        const cls = loc === 0 ? "num zero" : "num";
+        html += '<td class="' + cls + '" title="est ' + est + '">' + loc + "</td>";
+      }
+      html += '<td class="num">' + sumL + "</td>";
+      html += '<td class="num">' + maxE + "</td>";
+      if (st.kind === "cool") {
+        const pct = Math.min(100, (st.ms / c.backoffMs) * 100);
+        html += '<td><span class="st cool">COOL ' + (st.ms / 1000).toFixed(1) + 's</span>';
+        html += '<span class="bar"><i style="width:' + pct + '%"></i></span></td>';
+      } else if (st.kind === "lim") {
+        html += '<td><span class="st lim">LIMITED</span></td>';
+      } else {
+        html += '<td><span class="st ok">OK</span></td>';
+      }
+      html += "</tr>";
+    }
+    html += "</tbody></table>";
+
+    if (html !== lastTableHtml) {
+      body.innerHTML = html;
+      lastTableHtml = html;
+    }
+  }
+
   function fireRequest(opts) {
     opts = opts || {};
-    const client = opts.client || pickClient();
+    const now = performance.now();
+    let client = opts.client;
+    if (!client) {
+      const list = [...clients.values()].filter((c) => c.coolUntil <= now);
+      if (!list.length) {
+        // all cooling — pick any for message
+        const any = [...clients.values()];
+        if (!any.length) { lastMsg = "no users"; hud(); return null; }
+        client = any[(loadRng() * any.length) | 0];
+        lastMsg = client.userId + " cooling";
+        hud();
+        return null;
+      }
+      client = list[(loadRng() * list.length) | 0];
+    }
+    if (client.coolUntil > now) {
+      lastMsg = client.userId + " cool " + ((client.coolUntil - now) / 1000).toFixed(1) + "s";
+      hud();
+      tableDirty = true;
+      return null;
+    }
+
     const id = opts.gwId || pickGateway(client);
     if (!id || !cluster.nodes.has(id)) {
-      lastMsg = "no live gw";
+      lastMsg = "no gw";
       hud();
       return null;
     }
+
     focusUser = client.userId;
-    client.lit = 14;
-    const u = userSlot(CLIENTS.indexOf(client));
-    const lb = { x: ZONE.lbX + 10, y: 110 + ((client.stickySalt % 5) - 2) * 3 };
+    client.lit = 16;
+    meterHit("req");
+
+    const slot = client.slot >= 0 ? client.slot : 0;
+    const u = userSlot(slot);
+    const lb = { x: ZONE.lbX + 10, y: 100 + ((client.stickySalt % 5) - 2) * 3 };
     const gw = gwPos(id);
     if (!gw) return null;
 
-    // jitter transit time (not lock-step)
-    const hop1 = (reduceMotion ? 50 : 120) + loadRng() * (reduceMotion ? 40 : 140);
-    const hop2 = (reduceMotion ? 40 : 100) + loadRng() * (reduceMotion ? 40 : 120);
+    const hop1 = (reduceMotion ? 40 : 100) + loadRng() * (reduceMotion ? 40 : 120);
+    const hop2 = (reduceMotion ? 40 : 90) + loadRng() * (reduceMotion ? 40 : 110);
 
     packets.push({
       kind: "req",
       x: u.x + 6, y: u.y + 4,
       tx: lb.x, ty: lb.y,
-      life: 0, max: Math.max(4, hop1 / 20),
-      phase: 1,
-      gwId: id,
+      life: 0, max: Math.max(4, hop1 / 18),
     });
     pendingArrivals.push({
-      at: performance.now() + hop1,
+      at: now + hop1,
       id,
       userId: client.userId,
-      clientId: client.id,
       hop2,
-      viaLb: true,
     });
-    lastMsg = client.id + "/" + client.userId + " -> " + id;
+    lastMsg = client.userId + " -> " + id;
     hud();
     return true;
   }
 
-  const pendingArrivals = [];
-
   function completeRequest(id, userId) {
+    const client = clients.get(userId);
     if (!cluster.nodes.has(id)) return;
+    // user may have left mid-flight — still apply if present in maps; skip cool-off update if gone
     const d = cluster.request(id, userId);
     focusUser = userId;
-    const gw = gwPos(id);
     flash[id] = { c: d.allowed ? C.allow : C.deny, t: 16 };
-    if (d.allowed) shake = 3;
+    if (d.allowed) shake = 2;
 
+    const gw = gwPos(id);
     if (gw) {
       packets.push({
         kind: "dec",
         x: gw.x + 14, y: gw.y - 2,
-        tx: gw.x + 14, ty: gw.y - 18,
-        life: 0, max: reduceMotion ? 4 : 10,
+        tx: gw.x + 14, ty: gw.y - 16,
+        life: 0, max: reduceMotion ? 4 : 9,
         ok: d.allowed,
       });
     }
 
-    lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " " + userId + " E" + d.estimate + " L" + d.local;
-    // gossip on its own cadence when many concurrent reqs — still honor tick/req
+    if (d.allowed) {
+      meterHit("allow");
+      if (client) {
+        client.allows++;
+        client.denies = 0;
+        client.backoffMs = COOL_BASE;
+        client.coolUntil = 0;
+      }
+      lastMsg = "ALLOW " + id + " " + userId + " E" + d.estimate;
+    } else {
+      meterHit("deny");
+      if (client) {
+        client.denies++;
+        // exponential cool-off (client-side)
+        client.coolUntil = performance.now() + client.backoffMs;
+        client.backoffMs = Math.min(COOL_CAP, client.backoffMs * COOL_MULT);
+        client.nextFire = client.coolUntil + loadRng() * 80;
+      }
+      lastMsg = "DENY " + id + " " + userId + " cool " + ((client ? client.backoffMs / COOL_MULT : 0) / 1000).toFixed(1) + "s";
+    }
+
+    tableDirty = true;
     if ($("ck-tick").checked) doTick();
     else hud();
   }
@@ -769,138 +978,119 @@
   function doTick() {
     const del = cluster.tick();
     for (const d of del) {
+      meterHit("gsp");
       const a = gwPos(d.from), b = gwPos(d.to);
       if (!a || !b) continue;
       packets.push({
         kind: "gsp",
         x: a.x + 16, y: a.y + 10,
         tx: b.x + 16, ty: b.y + 10,
-        life: 0,
-        max: reduceMotion ? 5 : 12,
+        life: 0, max: reduceMotion ? 5 : 11,
       });
     }
     lastMsg = "tick#" + cluster.currentTick + " gsp x" + del.length;
+    tableDirty = true;
     hud();
   }
 
-  /* ── sprites ────────────────────────────────────────────── */
-  function drawUser(x, y, lit) {
-    // body
-    rect(x + 4, y + 6, 6, 8, lit ? C.user : C.userDk);
-    rect(x + 5, y + 2, 4, 4, lit ? C.user : "#7ab858"); // head
-    rect(x + 3, y + 14, 3, 4, C.userDk); // legs
-    rect(x + 8, y + 14, 3, 4, C.userDk);
-    rect(x + 2, y + 8, 2, 3, C.userDk); // arms
-    rect(x + 10, y + 8, 2, 3, C.userDk);
+  /* churn */
+  function stepChurn(now) {
+    // leaves
+    for (const [uid, c] of [...clients.entries()]) {
+      if (now >= c.leaveAt) {
+        clients.delete(uid);
+        tableDirty = true;
+        lastMsg = uid + " left";
+      }
+    }
+    // joins
+    while (now >= nextJoinAt) {
+      if (clients.size < MAX_USERS) {
+        const c = makeClient(loadRng, now);
+        clients.set(c.userId, c);
+        assignSlots();
+        tableDirty = true;
+        lastMsg = c.userId + " joined";
+      }
+      nextJoinAt = now + expMs(JOIN_MEAN_MS, loadRng);
+    }
   }
 
+  /* draw */
   function userSlot(i) {
-    // 5 clients packed in left rail
-    return { x: ZONE.userX, y: 40 + i * 32 };
+    return { x: ZONE.userX, y: 28 + (i % MAX_USERS) * 15 };
+  }
+
+  function drawUser(x, y, client, now) {
+    const cooling = client.coolUntil > now;
+    const body = cooling ? C.cool : (client.lit > 0 ? C.user : C.userDk);
+    rect(x + 3, y + 5, 5, 6, body);
+    rect(x + 4, y + 2, 3, 3, cooling ? C.deny : C.user);
+    rect(x + 2, y + 11, 2, 3, C.userDk);
+    rect(x + 7, y + 11, 2, 3, C.userDk);
+    blit(client.userId, x + 12, y + 3, cooling ? C.cool : C.dim, 1);
+    if (cooling) {
+      const sec = Math.ceil((client.coolUntil - now) / 100) / 10;
+      blit(sec.toFixed(1), x + 12, y + 9, C.cool, 1);
+    }
   }
 
   function drawLB(x, y) {
-    rect(x, y, 28, 36, C.panel2);
-    rect(x + 2, y + 2, 24, 8, C.lb);
-    blit("RR", x + 6, y + 3, C.panel, 1);
-    rect(x + 4, y + 14, 20, 4, C.line);
-    rect(x + 4, y + 20, 20, 4, C.line);
-    rect(x + 4, y + 26, 20, 4, C.line);
-    blit("LB", x + 8, y + 38, C.dim, 1);
+    rect(x, y, 26, 32, C.panel2);
+    rect(x + 2, y + 2, 22, 7, C.lb);
+    const tag = routeMode() === "rr" ? "RR" : routeMode() === "sticky" ? "ST" : "RND";
+    blit(tag, x + 4, y + 3, C.panel, 1);
+    rect(x + 4, y + 12, 18, 3, C.line);
+    rect(x + 4, y + 17, 18, 3, C.line);
+    rect(x + 4, y + 22, 18, 3, C.line);
+    blit("LB", x + 7, y + 34, C.dim, 1);
   }
 
   function drawGateway(x, y, id, isolated, fl) {
-    const body = fl || C.gw;
-    // shadow
-    rect(x + 3, y + 30, 30, 3, "#06040a");
-    // chassis
-    rect(x, y + 4, 32, 26, body);
-    rect(x + 2, y + 6, 28, 4, C.gwHi);
-    // drive bays
+    rect(x + 2, y + 26, 28, 2, "#06040a");
+    rect(x, y + 3, 30, 23, fl || C.gw);
+    rect(x + 2, y + 5, 26, 3, C.gwHi);
     for (let i = 0; i < 3; i++) {
-      rect(x + 4 + i * 9, y + 13, 7, 12, C.gwDk);
-      pset(x + 6 + i * 9, y + 15, fl || C.gsp);
+      rect(x + 4 + i * 8, y + 11, 6, 10, C.gwDk);
+      pset(x + 6 + i * 8, y + 13, fl || C.gsp);
     }
-    // antenna
-    rect(x + 14, y, 4, 5, isolated ? C.cut : C.gsp);
-    rect(x + 13, y, 6, 2, C.gwHi);
-    // nameplate
-    rect(x + 6, y + 33, 20, 9, C.panel2);
-    blit(id, x + 8, y + 35, C.ink, 1);
+    rect(x + 13, y, 4, 4, isolated ? C.cut : C.gsp);
+    rect(x + 5, y + 29, 20, 8, C.panel2);
+    blit(id, x + 7, y + 31, C.ink, 1);
   }
 
   function drawBars(x, y, local, est, lim) {
-    const w = 32;
-    const h = 4;
-    rect(x, y + 44, w, h, "#06040a");
-    rect(x, y + 50, w, h, "#06040a");
-    const lw = Math.max(0, Math.min(w, ((local / lim) * w) | 0));
-    const ew = Math.max(0, Math.min(w, ((est / lim) * w) | 0));
-    rect(x, y + 44, lw, h, C.barL);
-    rect(x, y + 50, ew, h, C.barE);
-    // labels left of bars
-    blit("L" + local, x - 2, y + 58, C.barL, 1);
-    blit("E" + est, x + 16, y + 58, C.barE, 1);
-  }
-
-  function drawZoneLabels() {
-    blit("USERS", 12, 12, C.user, 1);
-    blit("REQUESTS", 12, 20, C.dim, 1);
-    blit("FLEET", ZONE.fleetCx - 16, 12, C.gw, 1);
-    blit("GOSSIP MESH", ZONE.fleetCx - 28, 20, C.dim, 1);
-    // flow arrows strip
-    blit("u1", 12, 28, C.dim, 1);
-    line(48, 120, 95, 120, C.req, true);
-    blit(">", 88, 116, C.req, 1);
-    line(130, 120, 175, 120, C.req, true);
-    blit(">", 168, 116, C.req, 1);
-  }
-
-  function drawRingWires() {
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    // draw only ring + a few chords (not full mesh clutter)
-    for (let i = 0; i < live.length; i++) {
-      const a = live[i];
-      const b = live[(i + 1) % live.length];
-      if (live.length === 1) break;
-      const pa = gwPos(a), pb = gwPos(b);
-      if (!pa || !pb) continue;
-      const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
-      line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, up ? C.wire : C.cut, true);
-    }
-    // optional diameter chords every other for n>3 (still sparse)
-    if (live.length >= 4) {
-      for (let i = 0; i < live.length; i += 2) {
-        const a = live[i];
-        const b = live[(i + (live.length >> 1)) % live.length];
-        if (a === b) continue;
-        const pa = gwPos(a), pb = gwPos(b);
-        if (!pa || !pb) continue;
-        const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
-        if (!up) {
-          line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, C.cut, false);
-        } else if (live.length <= 8) {
-          // faint mesh hint
-          g.globalAlpha = 0.35;
-          line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, C.wire, false);
-          g.globalAlpha = 1;
-        }
-      }
-    }
+    const w = 30;
+    rect(x, y + 39, w, 3, "#06040a");
+    rect(x, y + 44, w, 3, "#06040a");
+    rect(x, y + 39, Math.max(0, ((local / lim) * w) | 0), 3, C.barL);
+    rect(x, y + 44, Math.max(0, ((est / lim) * w) | 0), 3, C.barE);
+    blit("L" + local, x - 1, y + 49, C.barL, 1);
+    blit("E" + est, x + 14, y + 49, C.barE, 1);
   }
 
   function drawBg() {
     rect(0, 0, BW, BH, C.bg);
-    // left panel users
-    rect(0, 0, 88, BH, "#100e18");
-    rect(87, 0, 2, BH, C.line);
-    // floor
-    rect(0, BH - 16, BW, 16, "#0a0810");
-    blit("fanout " + FANOUT + " ttl " + TTL + " focus " + focusUser + " " + routeMode(), 4, BH - 11, C.dim, 1);
+    rect(0, 0, 84, BH, "#100e18");
+    rect(83, 0, 2, BH, C.line);
+    rect(0, BH - 12, BW, 12, "#0a0810");
+    blit("users join/leave  cool=client backoff", 3, BH - 8, C.dim, 1);
+  }
+
+  function drawRingWires() {
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    for (let i = 0; i < live.length; i++) {
+      if (live.length < 2) break;
+      const a = live[i], b = live[(i + 1) % live.length];
+      const pa = gwPos(a), pb = gwPos(b);
+      if (!pa || !pb) continue;
+      const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
+      line(pa.x + 15, pa.y + 14, pb.x + 15, pb.y + 14, up ? C.wire : C.cut, true);
+    }
   }
 
   function frame(now) {
-    // pending request arrivals: user→LB then LB→gw then decide
+    // arrivals
     pendingArrivals.sort((a, b) => a.at - b.at);
     while (pendingArrivals.length && pendingArrivals[0].at <= now) {
       const p = pendingArrivals.shift();
@@ -908,17 +1098,14 @@
         completeRequest(p.id, p.userId);
         continue;
       }
-      const lb = { x: ZONE.lbX + 14, y: 110 };
       const gw = gwPos(p.id);
       if (!gw) continue;
-      const hop2 = p.hop2 || 120;
+      const hop2 = p.hop2 || 100;
       packets.push({
         kind: "req",
-        x: lb.x, y: lb.y,
+        x: ZONE.lbX + 14, y: 108,
         tx: gw.x + 8, ty: gw.y + 12,
-        life: 0, max: Math.max(4, hop2 / 20),
-        phase: 2,
-        gwId: p.id,
+        life: 0, max: Math.max(4, hop2 / 18),
       });
       pendingArrivals.push({
         at: now + hop2,
@@ -928,51 +1115,50 @@
       });
     }
 
-    // animate packets
     for (const p of packets) {
       p.life++;
       const t = Math.min(1, p.life / p.max);
       const e = t * t * (3 - 2 * t);
-      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 8 : Math.sin(t * Math.PI) * 4;
+      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 7 : Math.sin(t * Math.PI) * 3;
       p.cx = p.x + (p.tx - p.x) * e;
       p.cy = p.y + (p.ty - p.y) * e - lift;
     }
     packets = packets.filter((p) => p.life <= p.max);
-
     for (const id of Object.keys(flash)) {
       flash[id].t--;
       if (flash[id].t <= 0) delete flash[id];
     }
     if (shake > 0) shake--;
-    for (const c of CLIENTS) if (c.lit > 0) c.lit--;
+    for (const c of clients.values()) if (c.lit > 0) c.lit--;
 
     drawBg();
-    drawZoneLabels();
+    blit("USERS", 8, 6, C.user, 1);
+    blit("FLEET", ZONE.fleetCx - 14, 6, C.gw, 1);
+    line(50, 108, 92, 108, C.req, true);
+    blit(">", 86, 104, C.req, 1);
+    line(124, 108, 168, 108, C.req, true);
+    blit(">", 162, 104, C.req, 1);
 
-    // clients (independent users)
-    for (let i = 0; i < CLIENTS.length; i++) {
-      const c = CLIENTS[i];
-      const u = userSlot(i);
-      drawUser(u.x, u.y, c.lit > 0);
-      blit(c.userId, u.x + 16, u.y + 4, C.dim, 1);
-      blit(c.id, u.x + 16, u.y + 12, C.dim, 1);
+    for (const c of clients.values()) {
+      if (c.slot < 0) continue;
+      const u = userSlot(c.slot);
+      drawUser(u.x, u.y, c, now);
     }
 
-    // LB
-    drawLB(ZONE.lbX, 100);
-
-    // wires + gateways
+    drawLB(ZONE.lbX, 90);
     drawRingWires();
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    for (const id of live) {
+
+    const fu = clients.has(focusUser) ? focusUser : ([...clients.keys()][0] || null);
+    for (const id of cluster.live()) {
       const p = gwPos(id);
       if (!p) continue;
       const n = cluster.nodes.get(id);
       drawGateway(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
-      drawBars(p.x, p.y, n.getLocal(focusUser), n.estimate(focusUser), cluster.limit);
+      const loc = fu ? n.getLocal(fu) : 0;
+      const est = fu ? n.estimate(fu) : 0;
+      drawBars(p.x, p.y, loc, est, cluster.limit);
     }
 
-    // packets on top
     for (const p of packets) {
       const x = p.cx | 0, y = p.cy | 0;
       if (p.kind === "req") {
@@ -987,15 +1173,13 @@
       }
     }
 
-    // scores
     if (meshScore != null || partScore != null) {
-      rect(BW - 92, 4, 88, 22, C.panel2);
-      blit("mesh " + (meshScore ?? "-"), BW - 88, 7, C.ink, 1);
+      rect(BW - 90, 4, 86, 20, C.panel2);
+      blit("mesh " + (meshScore ?? "-"), BW - 86, 6, C.ink, 1);
       const ok = partScore != null && meshScore != null && partScore > meshScore;
-      blit("part " + (partScore ?? "-"), BW - 88, 16, ok ? C.allow : C.ink, 1);
+      blit("part " + (partScore ?? "-"), BW - 86, 14, ok ? C.allow : C.ink, 1);
     }
 
-    // blit to screen
     ctx.save();
     if (shake) ctx.translate((Math.random() * 2 - 1) * shake * SCALE, (Math.random() * 2 - 1) * shake * SCALE);
     ctx.imageSmoothingEnabled = false;
@@ -1006,28 +1190,27 @@
     requestAnimationFrame(frame);
   }
 
-  /* hit-test */
+  /* input */
   canvas.addEventListener("click", (ev) => {
     if (busy) return;
     const r = canvas.getBoundingClientRect();
     const x = (ev.clientX - r.left) * (BW / r.width);
     const y = (ev.clientY - r.top) * (BH / r.height);
-    // click a specific client
-    if (x < 88) {
-      for (let i = 0; i < CLIENTS.length; i++) {
-        const u = userSlot(i);
-        if (y >= u.y && y <= u.y + 22) {
-          fireRequest({ client: CLIENTS[i] });
+    if (x < 84) {
+      for (const c of clients.values()) {
+        if (c.slot < 0) continue;
+        const u = userSlot(c.slot);
+        if (y >= u.y && y <= u.y + 14) {
+          fireRequest({ client: c });
           return;
         }
       }
       fireRequest({});
       return;
     }
-    // click gateway → that node, random client
     for (const id of cluster.live()) {
       const p = gwPos(id);
-      if (p && x >= p.x && x <= p.x + 32 && y >= p.y && y <= p.y + 42) {
+      if (p && x >= p.x && x <= p.x + 30 && y >= p.y && y <= p.y + 40) {
         $("node-sel").value = id;
         fireRequest({ gwId: id });
         return;
@@ -1035,33 +1218,25 @@
     }
   });
 
-  /* controls */
-  $("b-req").onclick = () => {
-    if (busy) return;
-    fireRequest({});
-  };
-  $("sel-route").onchange = () => {
-    lastMsg = "route=" + routeMode();
-    hud();
-  };
+  $("b-req").onclick = () => { if (!busy) fireRequest({}); };
   $("b-tick").onclick = () => { if (!busy) doTick(); };
   $("b-add").onclick = () => {
     if (busy) return;
     const id = cluster.addNode();
-    if (!id) { lastMsg = "max " + MAX_N; hud(); return; }
-    rebuildLayout();
-    fillNodeSelect(id);
-    flash[id] = { c: C.gsp, t: 18 };
+    if (!id) { lastMsg = "max nodes"; hud(); return; }
+    rebuildLayout(); fillNodeSelect(id);
+    flash[id] = { c: C.gsp, t: 16 };
     lastMsg = "+ " + id;
+    tableDirty = true;
     hud();
   };
   $("b-sub").onclick = () => {
     if (busy) return;
     const id = cluster.removeLast();
-    if (!id) { lastMsg = "min " + MIN_N; hud(); return; }
-    rebuildLayout();
-    fillNodeSelect();
+    if (!id) { lastMsg = "min nodes"; hud(); return; }
+    rebuildLayout(); fillNodeSelect();
     lastMsg = "- " + id;
+    tableDirty = true;
     hud();
   };
   $("b-part").onclick = () => {
@@ -1080,27 +1255,41 @@
   $("b-kill").onclick = () => {
     if (busy) return;
     const id = targetId();
-    if (!cluster.kill(id)) { lastMsg = "gone"; hud(); return; }
-    rebuildLayout();
-    fillNodeSelect();
+    if (!cluster.kill(id)) return;
+    rebuildLayout(); fillNodeSelect();
     lastMsg = "kill " + id;
+    tableDirty = true;
     hud();
   };
   $("b-win").onclick = () => {
     if (busy) return;
     cluster.rollover();
+    // clear cool-offs on new window (fresh quota epoch)
+    for (const c of clients.values()) {
+      c.coolUntil = 0;
+      c.backoffMs = COOL_BASE;
+      c.denies = 0;
+    }
     lastMsg = "window++";
+    tableDirty = true;
     hud();
   };
   $("b-reset").onclick = () => {
     if (!busy) reset(cluster.live().length, DEMO_SEED ^ (Date.now() & 0xfff));
   };
-  $("sel-limit").onchange = () => { cluster.setLimit(limitVal()); hud(); };
+  $("sel-limit").onchange = () => { cluster.setLimit(limitVal()); tableDirty = true; hud(); };
+  $("sel-route").onchange = () => { lastMsg = "route=" + routeMode(); hud(); };
   $("b-run").onclick = () => {
     if (busy) return;
     running = !running;
     $("b-run").classList.toggle("on", running);
     $("b-run").textContent = running ? "pause" : "run";
+    if (running) {
+      const now = performance.now();
+      for (const c of clients.values()) {
+        c.nextFire = now + loadRng() * c.rateMs;
+      }
+    }
   };
 
   async function sleep(ms) {
@@ -1115,56 +1304,63 @@
     $("b-run").textContent = "run";
     $("b-demo").disabled = true;
     $("ck-tick").checked = true;
-    fillNodeSelect();
+    $("sel-route").value = "rr";
 
     reset(3, DEMO_SEED);
+    // single user for SPEC fair compare
+    clients = new Map();
+    userSeq = 0;
+    const demoUser = makeClient(loadRng, performance.now());
+    demoUser.userId = "u1";
+    demoUser.id = "c1";
+    clients.set("u1", demoUser);
+    assignSlots();
+    focusUser = "u1";
+    tableDirty = true;
+
     lastMsg = "demo mesh";
     hud();
-    // SPEC demo keeps fixed RR load for mesh vs partition compare
-    $("sel-route").value = "rr";
+    renderTable(true);
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
-      const userId = "u1"; // single quota key for fair overshoot table
-      focusUser = userId;
-      const d = cluster.request(id, userId);
-      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
-      const u = userSlot(0);
-      const gw = gwPos(id);
-      if (gw) {
-        packets.push({
-          kind: "req", x: u.x + 6, y: u.y + 4,
-          tx: gw.x + 8, ty: gw.y + 12,
-          life: 0, max: 6,
-        });
-      }
+      const d = cluster.request(id, "u1");
+      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 8 };
+      if (d.allowed) meterHit("allow"); else meterHit("deny");
+      meterHit("req");
       doTick();
-      await sleep(70);
+      tableDirty = true;
+      await sleep(55);
     }
     meshScore = cluster.oracle;
     lastMsg = "mesh=" + meshScore;
     hud();
-    await sleep(400);
+    await sleep(350);
 
     cluster = new Cluster(idsN(3), limitVal(), DEMO_SEED);
     rebuildLayout();
     fillNodeSelect("n3");
     packets = [];
+    pendingArrivals = [];
     cluster.partition("n3");
     lastMsg = "demo part";
     hud();
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
       const d = cluster.request(id, "u1");
-      focusUser = "u1";
-      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
+      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 8 };
+      if (d.allowed) meterHit("allow"); else meterHit("deny");
+      meterHit("req");
       doTick();
-      await sleep(70);
+      tableDirty = true;
+      await sleep(55);
     }
     partScore = cluster.oracle;
     lastMsg = partScore > meshScore
       ? "OK part " + partScore + " > mesh " + meshScore
       : "FAIL part " + partScore + " <= mesh " + meshScore;
+    tableDirty = true;
     hud();
+    renderTable(true);
     busy = false;
     $("b-demo").disabled = false;
     fillNodeSelect();
@@ -1172,30 +1368,46 @@
 
   let prev = performance.now();
   let gossipAcc = 0;
+  let hudAcc = 0;
   function loop(t) {
     const dt = t - prev;
     prev = t;
+
+    if (!busy) stepChurn(t);
+
     if (running && !busy) {
-      // each client fires on its own timer + jitter (not global RR)
-      for (const c of CLIENTS) {
+      for (const c of clients.values()) {
         if (t < c.nextFire) continue;
-        if (pendingArrivals.length > 14) break;
+        if (pendingArrivals.length > 18) break;
+        if (c.coolUntil > t) {
+          c.nextFire = c.coolUntil + loadRng() * 50;
+          continue;
+        }
         fireRequest({ client: c });
-        // exponential-ish spacing: rateMs * (0.5 .. 1.5)
-        c.nextFire = t + c.rateMs * (0.5 + loadRng());
+        c.nextFire = t + c.rateMs * (0.45 + loadRng() * 1.1);
       }
-      // background gossip even if tick/req off — mesh keeps exchanging
       if (!$("ck-tick").checked) {
         gossipAcc += dt;
-        if (gossipAcc > 400) {
+        if (gossipAcc > 380) {
           gossipAcc = 0;
           doTick();
         }
       }
     }
+
+    hudAcc += dt;
+    if (hudAcc > 150) {
+      hudAcc = 0;
+      hud();
+      renderTable(false);
+      // cool rows need refresh while countdowns tick
+      if ([...clients.values()].some((c) => c.coolUntil > t)) tableDirty = true;
+    }
+
     requestAnimationFrame(loop);
   }
 
+  // syntax-safe boot
   reset(3, DEMO_SEED);
   requestAnimationFrame(frame);
   requestAnimationFrame(loop);
