@@ -70,7 +70,9 @@ Without Redis, `npm run compare` / `npm run dev` still work on **memory** and pr
 
 Seam: `Limiter` · `GossipLimiter` · `CentralLimiter` · `CounterStore` (`MemoryCounterStore` | `RedisCounterStore`) · `TwinEngine` (shared `LoadEvent` stream).
 
-UIs: teaching lab [`docs/sim.html`](./docs/sim.html) · twin compare [`docs/sim-dual.html`](./docs/sim-dual.html) (via `npm run dev`).
+UIs:
+- [`docs/sim.html`](./docs/sim.html) — classic single-canvas pixel lab (gossip-first; optional central mode)
+- [`docs/sim-dual.html`](./docs/sim-dual.html) — **pixel twin**: left gossip mesh flow · right central/Redis flow · **same LoadEvents** (via `npm run dev` / `dev:redis`)
 
 ## Quickstart
 
