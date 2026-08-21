@@ -184,12 +184,14 @@
     </div>
     <div class="drawer-b">
       <div>
-        <div class="badge" style="margin-bottom:.3rem">central rate-limit table</div>
-        <div id="tbl-central"></div>
+        <div class="badge" style="margin-bottom:.3rem">gossip rate-limit (max estimate)</div>
+        <div id="tbl-gossip-limit"></div>
+        <div class="badge" style="margin:0.45rem 0 .3rem">gossip node × user (local)</div>
+        <div id="tbl-gossip"></div>
       </div>
       <div>
-        <div class="badge" style="margin-bottom:.3rem">gossip node × user (local)</div>
-        <div id="tbl-gossip"></div>
+        <div class="badge" style="margin-bottom:.3rem">central rate-limit (global counter)</div>
+        <div id="tbl-central"></div>
       </div>
     </div>
   </div>
@@ -250,8 +252,9 @@
       const e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
   }
 
-  const LAY = { n1:{x:50,y:52}, n2:{x:130,y:52}, n3:{x:90,y:18} };
-  const REDIS = { x: 88, y: 36 };
+  // Nodes clustered LEFT; Redis parked far RIGHT for clear separation
+  const LAY = { n1:{x:42,y:55}, n2:{x:88,y:55}, n3:{x:65,y:22} };
+  const REDIS = { x: 160, y: 38 };
 
   let snap = null;
   let packets = [];
@@ -361,12 +364,17 @@
     const up = snap?.storeUp !== false;
     let sum = 0;
     for (const u of users) sum += u.count;
-    // edges
+    // node cluster (left) — dashed links into Redis (right, separated)
     for (const id of ["n1","n2","n3"]) {
       const pos = LAY[id];
       drawGw(g, id, pos, flashC[id]?.c, 0, lim, COL.central);
-      line(g, pos.x+11, pos.y+8, REDIS.x+6, REDIS.y+12, up?COL.central:COL.store, false);
+      // elbow: node → mid rail → redis
+      const midX = 130;
+      line(g, pos.x+22, pos.y+8, midX, pos.y+8, up?"#6a5a30":COL.store, false);
+      line(g, midX, pos.y+8, midX, REDIS.y+12, up?"#6a5a30":COL.store, false);
+      line(g, midX, REDIS.y+12, REDIS.x, REDIS.y+12, up?COL.central:COL.store, true);
     }
+    blit(g, "store", REDIS.x, REDIS.y-8, COL.dim);
     drawRedis(g, up, sum, lim);
     // flow arrows users->edge->redis implied by packets
     for (const p of packets) {
@@ -441,6 +449,28 @@
   function renderTables(s) {
     const users = s.users || [];
     const nodes = (s.gossip?.status?.liveNodes || ["n1","n2","n3"]);
+
+    // gossip rate-limit (mirrors central columns, uses max estimate)
+    let gl = `<table><thead><tr>
+      <th class="left">user</th><th>maxE</th><th>ΣL</th><th>limit</th><th>left</th><th>fill</th><th>status</th>
+    </tr></thead><tbody>`;
+    for (const u of users.filter(x => x.slot >= 0 || (x.gossipMaxEst||0) > 0 || (x.gossipSumLocal||0) > 0)) {
+      const st = u.gossipStatus || u.status;
+      const pct = Math.min(100, ((u.gossipRatio || 0) * 100) | 0);
+      gl += `<tr class="${statusClass(st)}">
+        <td class="left user">${u.userId}</td>
+        <td>${u.gossipMaxEst ?? 0}</td>
+        <td>${u.gossipSumLocal ?? 0}</td>
+        <td>${u.limit}</td>
+        <td>${u.gossipRemaining ?? u.limit}</td>
+        <td class="barcell"><span class="pbar ${st}"><i style="width:${pct}%"></i></span> ${pct}%</td>
+        <td>${pill(st)}${st==="cool"&&u.coolMs?" "+(u.coolMs/1000).toFixed(1)+"s":""}</td>
+      </tr>`;
+    }
+    if (!users.length) gl += `<tr><td colspan="7" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
+    gl += `</tbody></table>`;
+    $("tbl-gossip-limit").innerHTML = gl;
+
     // central
     let h = `<table><thead><tr>
       <th class="left">user</th><th>count</th><th>limit</th><th>left</th><th>fill</th><th>status</th>
@@ -461,16 +491,17 @@
     // gossip matrix
     let g = `<table><thead><tr><th class="left">user</th>`;
     for (const n of nodes) g += `<th>${n}</th>`;
-    g += `<th>ΣL</th></tr></thead><tbody>`;
+    g += `<th>ΣL</th><th>maxE</th></tr></thead><tbody>`;
     for (const u of users.filter(x => x.slot >= 0 || Object.keys(x.gossipLocals||{}).length)) {
       let sum = 0;
-      g += `<tr class="${statusClass(u.status)}"><td class="left user">${u.userId}</td>`;
+      const st = u.gossipStatus || u.status;
+      g += `<tr class="${statusClass(st)}"><td class="left user">${u.userId}</td>`;
       for (const n of nodes) {
         const v = u.gossipLocals?.[n] ?? 0;
         sum += v;
         g += `<td>${v}</td>`;
       }
-      g += `<td>${sum}</td></tr>`;
+      g += `<td>${sum}</td><td>${u.gossipMaxEst ?? 0}</td></tr>`;
     }
     g += `</tbody></table>`;
     $("tbl-gossip").innerHTML = g;
@@ -560,7 +591,7 @@
     $("b-run").classList.toggle("on", running);
     $("b-run").textContent = running ? "pause" : "run live";
     while (running) {
-      const data = await api("/api/live/tick", { n: 2 });
+      const data = await api("/api/live/tick", { n: 4 });
       await onSteps(data);
       await new Promise(r => setTimeout(r, reduce ? 60 : 140));
       const snap = data.snapshot;

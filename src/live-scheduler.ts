@@ -84,8 +84,8 @@ export class LiveScheduler {
       id: `c${this.seq}`,
       userId,
       stickySalt: (this.seq * 17 + 3) | 0,
-      rateMs: 280 + this.rng() * 420,
-      nextFireAt: now + this.rng() * 200,
+      rateMs: 180 + this.rng() * 620,
+      nextFireAt: now + this.rng() * 900,
       leaveAt: now + expMs(LEAVE_MEAN_MS, this.rng),
       coolUntil: 0,
       backoffMs: COOL_BASE,
@@ -127,19 +127,36 @@ export class LiveScheduler {
 
   /**
    * Next ready request, or null if everyone cooling / not due.
-   * Caller reports allow/deny to update cool-off.
+   * Picks uniformly at random among ready clients (not arrival-order).
    */
   pollRequest(now: number, liveNodes: NodeId[]): LoadEvent | null {
+    const batch = this.pollRequests(now, liveNodes, 1);
+    return batch[0] ?? null;
+  }
+
+  /** Up to `maxN` concurrent ready clients in one scheduler poll. */
+  pollRequests(now: number, liveNodes: NodeId[], maxN = 4): LoadEvent[] {
     this.stepChurn(now);
-    const ready = [...this.clients.values()]
-      .filter((c) => c.coolUntil <= now && c.nextFireAt <= now)
-      .sort((a, b) => a.nextFireAt - b.nextFireAt);
-    if (!ready.length) return null;
-    const client = ready[0]!;
-    const nodeId = this.pickNode(client, liveNodes);
-    this.t += 1;
-    client.nextFireAt = now + client.rateMs * (0.45 + this.rng());
-    return { t: this.t, userId: client.userId, nodeId };
+    const ready = [...this.clients.values()].filter(
+      (c) => c.coolUntil <= now && c.nextFireAt <= now,
+    );
+    if (!ready.length) return [];
+    // Fisher–Yates shuffle — avoid sorted sequential user order
+    for (let i = ready.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [ready[i], ready[j]] = [ready[j]!, ready[i]!];
+    }
+    const n = Math.min(maxN, ready.length);
+    const out: LoadEvent[] = [];
+    for (let i = 0; i < n; i++) {
+      const client = ready[i]!;
+      const nodeId = this.pickNode(client, liveNodes);
+      this.t += 1;
+      // heavy jitter so next fires don't re-align into a marching line
+      client.nextFireAt = now + client.rateMs * (0.25 + this.rng() * 1.75);
+      out.push({ t: this.t, userId: client.userId, nodeId });
+    }
+    return out;
   }
 
   onDecision(userId: UserId, allowed: boolean, now: number): void {

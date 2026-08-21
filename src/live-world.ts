@@ -18,6 +18,11 @@ export interface UserRow {
   remaining: number;
   ratio: number;
   status: UserLimitStatus;
+  gossipStatus: UserLimitStatus;
+  gossipMaxEst: number;
+  gossipSumLocal: number;
+  gossipRemaining: number;
+  gossipRatio: number;
   coolMs: number;
   gossipLocals: Record<NodeId, number>;
   gossipEstimates: Record<NodeId, number>;
@@ -103,40 +108,55 @@ export class LiveWorld {
   }
 
   async liveTick(now = Date.now()): Promise<LiveStepResult | null> {
+    const steps = await this.liveTicks(now, 1);
+    return steps[0] ?? null;
+  }
+
+  /** Process up to maxEvents ready clients (random order) in one wall-clock beat. */
+  async liveTicks(now = Date.now(), maxEvents = 3): Promise<LiveStepResult[]> {
     const churn = this.scheduler.stepChurn(now);
     const live = this.engine.cluster.status().liveNodes;
-    const event = this.scheduler.pollRequest(now, live);
-    if (!event) return null;
+    const events = this.scheduler.pollRequests(now, live, maxEvents);
+    if (!events.length) return [];
 
-    this.hit("req");
+    const out: LiveStepResult[] = [];
+    for (const event of events) {
+      this.hit("req");
 
-    let gNode = event.nodeId;
-    if (!this.engine.cluster.getNode(gNode)) {
-      if (!live.length) return null;
-      gNode = live[event.t % live.length]!;
+      let gNode = event.nodeId;
+      if (!this.engine.cluster.getNode(gNode)) {
+        if (!live.length) break;
+        gNode = live[Math.floor(Math.random() * live.length)]!;
+      }
+
+      const gossip = await Promise.resolve(
+        this.engine.gossip.tryAllow(gNode, event.userId),
+      );
+      const central = await this.engine.central.tryAllow(event.nodeId, event.userId);
+
+      if (gossip.allowed) this.hit("gAllow");
+      else this.hit("gDeny");
+      if (central.allowed) this.hit("cAllow");
+      else this.hit("cDeny");
+
+      // cool-off if *either* path denies (user backs off on limit pressure)
+      this.scheduler.onDecision(
+        event.userId,
+        gossip.allowed && central.allowed,
+        now,
+      );
+
+      out.push({
+        event: { ...event, nodeId: gNode },
+        gossip,
+        central,
+        churn,
+      });
     }
-
-    const gossip = await Promise.resolve(
-      this.engine.gossip.tryAllow(gNode, event.userId),
-    );
-    const central = await this.engine.central.tryAllow(event.nodeId, event.userId);
+    // one gossip round after the burst
     this.engine.cluster.tick();
     this.hit("gsp");
-
-    if (gossip.allowed) this.hit("gAllow");
-    else this.hit("gDeny");
-    if (central.allowed) this.hit("cAllow");
-    else this.hit("cDeny");
-
-    // cool-off from central deny (and store-down) — shared client behavior
-    this.scheduler.onDecision(event.userId, central.allowed, now);
-
-    return {
-      event: { ...event, nodeId: gNode },
-      gossip,
-      central,
-      churn,
-    };
+    return out;
   }
 
   private userStatus(
@@ -163,16 +183,33 @@ export class LiveWorld {
       const count = counts[c.userId] ?? 0;
       const gossipLocals: Record<string, number> = {};
       const gossipEstimates: Record<string, number> = {};
+      let maxEst = 0;
+      let sumLocal = 0;
       for (const n of engSnap.gossip.status.nodes) {
-        gossipLocals[n.id] = n.local[c.userId] ?? 0;
-        // estimate approx from status peer views if present
-        let est = gossipLocals[n.id];
-        for (const [, pv] of Object.entries(n.peerViews)) {
-          if (pv.fresh) est += pv.counts[c.userId] ?? 0;
-        }
+        const node = this.engine.cluster.getNode(n.id);
+        const loc = n.local[c.userId] ?? 0;
+        gossipLocals[n.id] = loc;
+        sumLocal += loc;
+        // prefer live estimate() for accuracy
+        const est = node
+          ? node.estimate(c.userId)
+          : (() => {
+              let e = loc;
+              for (const pv of Object.values(n.peerViews)) {
+                if (pv.fresh) e += pv.counts[c.userId] ?? 0;
+              }
+              return e;
+            })();
         gossipEstimates[n.id] = est;
+        if (est > maxEst) maxEst = est;
       }
-      const status = this.userStatus(c.userId, count, c.coolUntil, now);
+      const centralStatus = this.userStatus(c.userId, count, c.coolUntil, now);
+      // gossip path status from max fleet estimate (any edge would deny)
+      let gossipStatus: UserLimitStatus = "ok";
+      if (c.coolUntil > now) gossipStatus = "cool";
+      else if (maxEst >= this.limit) gossipStatus = "at_limit";
+      else if (maxEst / this.limit >= 0.8) gossipStatus = "near";
+
       users.push({
         userId: c.userId,
         clientId: c.id,
@@ -181,7 +218,12 @@ export class LiveWorld {
         limit: this.limit,
         remaining: Math.max(0, this.limit - count),
         ratio: count / this.limit,
-        status,
+        status: centralStatus,
+        gossipStatus,
+        gossipMaxEst: maxEst,
+        gossipSumLocal: sumLocal,
+        gossipRemaining: Math.max(0, this.limit - maxEst),
+        gossipRatio: maxEst / this.limit,
         coolMs: Math.max(0, c.coolUntil - now),
         gossipLocals,
         gossipEstimates,
@@ -192,6 +234,7 @@ export class LiveWorld {
     for (const uid of Object.keys(counts)) {
       if (users.some((u) => u.userId === uid)) continue;
       const count = counts[uid] ?? 0;
+      const st = this.userStatus(uid, count, 0, now);
       users.push({
         userId: uid,
         clientId: "—",
@@ -200,7 +243,12 @@ export class LiveWorld {
         limit: this.limit,
         remaining: Math.max(0, this.limit - count),
         ratio: count / this.limit,
-        status: this.userStatus(uid, count, 0, now),
+        status: st,
+        gossipStatus: "ok",
+        gossipMaxEst: 0,
+        gossipSumLocal: 0,
+        gossipRemaining: this.limit,
+        gossipRatio: 0,
         coolMs: 0,
         gossipLocals: {},
         gossipEstimates: {},

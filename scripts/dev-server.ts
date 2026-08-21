@@ -151,11 +151,7 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       const raw = await readBody(req);
       const body = raw ? JSON.parse(raw) : {};
       const n = Math.max(1, Math.min(30, Number(body.n ?? 1)));
-      const steps = [];
-      for (let i = 0; i < n; i++) {
-        const s = await world.liveTick();
-        if (s) steps.push(s);
-      }
+      const steps = await world.liveTicks(Date.now(), Math.min(8, Math.max(2, n)));
       json(res, 200, { steps, snapshot: await world.snapshot() });
       return;
     }
@@ -178,13 +174,8 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     if (path === "/api/step" && method === "POST") {
       const raw = await readBody(req);
       const body = raw ? JSON.parse(raw) : {};
-      // prefer live multi-user
       const n = Math.max(1, Math.min(50, Number(body.n ?? 1)));
-      const steps = [];
-      for (let i = 0; i < n; i++) {
-        const s = await world.liveTick();
-        if (s) steps.push(s);
-      }
+      const steps = await world.liveTicks(Date.now(), Math.min(8, Math.max(2, n)));
       json(res, 200, { steps, snapshot: await world.snapshot() });
       return;
     }
