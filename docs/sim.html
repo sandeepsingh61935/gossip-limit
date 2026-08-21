@@ -506,7 +506,8 @@
     packets = [];
     flash = {};
     meshScore = partScore = null;
-    const count = Math.max(MIN_N, Math.min(MAX_N, n ?? cluster.live().length || 3));
+    const fallback = cluster.live().length || 3;
+    const count = Math.max(MIN_N, Math.min(MAX_N, n ?? fallback));
     cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
     rebuildLayout();
     fillNodeSelect();
