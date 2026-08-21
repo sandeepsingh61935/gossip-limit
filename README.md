@@ -1,92 +1,110 @@
 # gossip-limit
 
-**Approximate fleet quota** via **gossip** of per-node counters — compared honestly to a **central / Redis** path under the **same load**.
+### Approximate fleet quota · gossip vs Redis · fair twin under identical load
 
-In-process network simulation (not multi-host prod). Built to explain **AP vs CP rate limiting**: partitions over-allow on gossip; Redis stays exact while up and **fail-closed** when down.
+[![verify](https://img.shields.io/badge/verify-tests%20%2B%20demo%20%2B%20compare-2ea44f)](./package.json)
+[![typescript](https://img.shields.io/badge/TypeScript-Node%2018%2B-3178c6)](./tsconfig.json)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](./package.json)
 
-> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Compare results:** [docs/compare-results.md](./docs/compare-results.md) · Microbench: [docs/bench.md](./docs/bench.md) · Glossary: [CONTEXT.md](./CONTEXT.md)  
-> **Live twin UI:** [docs/sim-dual.html](./docs/sim-dual.html) (via `npm run dev:redis`) · Classic mesh lab: [docs/sim.html](./docs/sim.html)
+In-process **network simulation** of **epidemic (gossip) rate limiting** beside a **central Redis atomic counter** — same clients, same load balancer, same events.
 
-**Do not treat this as production rate limiting.**
+Built to make a systems-design tradeoff **measurable**:
 
----
+| | **Gossip (AP-leaning)** | **Central / Redis (CP-leaning)** |
+|--|-------------------------|----------------------------------|
+| **Consistency / safety** | Approximate; **over-admits under partition** | Exact cap while store up (`≤ L` per user) |
+| **Availability** | Admits continue if peers/store diverge | **Fail-closed** when store is down |
+| **Cost** | Gossip **messages** per tick/admit | **1 atomic INCR** per admit (+ RTT) |
+| **Hot key** | No shared counter | Yes — global key per user |
 
-## Resume / interview highlights
-
-Copy-paste bullets (keep the caveats):
-
-- Designed and built an **in-process twin** of **gossip-based approximate fleet quota** vs **central Redis atomic admit**, driven by a **shared `LoadEvent` stream** and **load balancer** (rr / random / sticky) so both paths see identical traffic.
-- Defined **honest multi-tenant overshoot** as `Σ_u max(0, allows_u − L)` (not `total − L`), with run/window metrics, max/p95, and per-user tables.
-- Ran an **analysis matrix** (mesh, hot-key 80%, partition-then-heal, store-down, slow-store 5/25ms) with **multi-seed** CLI summaries and a pixel dual-pane UI scorecard.
-- Showed **partition-then-heal**: gossip overshoot **~10 during cut → 0 after heal**; central overshoot **0**; **store-down**: central allows **0** (fail-closed) while gossip continues; **cost**: ~**6 gossip msgs/admit** vs **1 Redis INCR/admit**.
-- Explicit non-claims: in-process latency ≠ prod WAN RTT; sim is a **teaching / systems-design artifact**, not a billing enforcer.
-
-**One-liner:** *Fair A/B of epidemic vs centralized quota under identical synthetic load — safety, availability, and coordination cost.*
+> **Not production rate limiting.** Numbers are from a controlled sim (+ local Redis). Full write-up: [docs/compare-results.md](./docs/compare-results.md) · Resume kit: [docs/RESUME.md](./docs/RESUME.md)
 
 ---
 
-## Status
+## Navigate
 
-`npm run verify` · unit + demo + compare · twin UI + analysis bench green.
-
-| Seam | Role |
-|------|------|
-| `LoadBalancer` | client → edge (no quota state) |
-| `GossipLimiter` | local + peer estimate admit |
-| `CentralLimiter` + `CounterStore` | Redis Lua / memory atomic admit |
-| `TwinEngine` / `LiveWorld` | same events → both paths |
-| `bench-runner` | scenario matrix + multi-seed |
+| | |
+|--|--|
+| **Live twin UI** | [`docs/sim-dual.html`](./docs/sim-dual.html) → `npm run dev:redis` → *Run live* / *Run bench* |
+| **Classic mesh lab** | [`docs/sim.html`](./docs/sim.html) |
+| **Compare results** | [docs/compare-results.md](./docs/compare-results.md) |
+| **Resume statements** | [docs/RESUME.md](./docs/RESUME.md) |
+| **Architecture** | [docs/architecture.md](./docs/architecture.md) · [viewer](./docs/architecture-viewer.html) |
+| **Microbench (ops/s)** | [docs/bench.md](./docs/bench.md) |
+| **Spec / glossary** | [SPEC.md](./SPEC.md) · [CONTEXT.md](./CONTEXT.md) |
 
 ---
 
-## Comparative results (headline)
+## Architecture (one picture)
 
-Params: **3 nodes · L=10 · N=200 · LB=random · seed `0x90551b`**.  
-Overshoot = **Σ max(0, allows_u − L)**. Full tables: **[docs/compare-results.md](./docs/compare-results.md)**.
+```text
+                    ┌──────────── users / clients ────────────┐
+                    │         shared LoadEvent stream         │
+                    └──────────────────┬──────────────────────┘
+                                       ▼
+                              ┌────────────────┐
+                              │ LoadBalancer   │  rr | random | sticky
+                              │ (no quota)     │
+                              └────────┬───────┘
+                     ┌─────────────────┴─────────────────┐
+                     ▼                                   ▼
+            ┌─────────────────┐                 ┌─────────────────┐
+            │  Gossip path    │                 │  Central path   │
+            │  edge estimate  │                 │  edge = entry   │
+            │  + peer views   │                 │       │         │
+            │  fanout push    │                 │       ▼         │
+            │                 │                 │  Redis / memory │
+            │  overshoot OK   │                 │  atomic INCR    │
+            │  under partition│                 │  fail-closed    │
+            └─────────────────┘                 └─────────────────┘
+                     │                                   │
+                     └────────── PathStats / Δ ──────────┘
+                         overshoot · deny% · msgs vs ops · p99
+```
 
-### Memory store (primary finish run)
+**Seams:** `Limiter` · `LoadBalancer` · `CounterStore` · `TwinEngine` / `LiveWorld` · `bench-runner`
 
-| scenario | gossip allow | central allow | g overshoot Σ | c overshoot Σ | cost note |
-|----------|-------------:|--------------:|--------------:|--------------:|-----------|
-| mesh / uniform | 50 | 50 | 0 | 0 | gMsgs 1200 · storeOps 200 |
-| mesh / hot-key 80% | 50 | 50 | 0 | 0 | same N, hot key |
-| **partition → heal** | **20** | **10** | **10** (during=10, after=0) | **0** | AP over-admit under cut |
-| **store down** | 50 | **0** | 0 | 0 | central fail-closed |
-| slow store 25ms | 50 | 50 | 0 | 0 | central p99 **~26ms** |
+---
 
-### Multi-seed (R=5) — part-heal stability
+## Headline results
 
-| metric | mean [min, max] |
-|--------|-----------------|
-| gossip allow | 19.8 [19, 20] |
-| central allow | 10.0 [10, 10] |
-| gossip overshoot | **9.8 [9, 10]** |
-| central overshoot | **0 [0, 0]** |
+**Params:** 3 nodes · limit **L = 10** · **N = 200** requests · LB = random · seed `0x90551b`  
+**Overshoot:** `Σ_u max(0, allows_u − L)` (honest multi-tenant — not `total − L`)
 
-### Redis backend
+| Scenario | Maps to | Gossip | Central |
+|----------|---------|--------|---------|
+| Mesh / uniform | baseline parity | overshoot **0** | overshoot **0** |
+| Hot-key 80% | skewed traffic | overshoot **0** | overshoot **0** |
+| **Partition → heal** | **consistency under split** | allow 20, **overshoot 10** (during cut; **0 after heal**) | allow 10, **overshoot 0** |
+| **Store down** | **availability** | still admits | **allow 0** (fail-closed) |
+| Slow store 25ms | **latency cost** | p99 ~0 | p99 **~26 ms** |
+| Cost (typical mesh) | **coordination** | ~**6 msgs** / admit | **1** store op / admit |
 
-Same shape with real Redis (`npm run compare:redis`): part-heal **gOver=10 / cOver=0**; store-down **cAllow=0**; healthy central p99 ~**0.3ms** (local Redis), not WAN.
+**Multi-seed (R=5) part-heal:** gossip overshoot **9.8 [9, 10]** · central **0 [0, 0]**
+
+Reproduce:
 
 ```bash
 npm run compare -- --requests 200 --seeds 5
-npm run compare:redis -- --requests 200 --seeds 5
+npm run compare:redis -- --requests 200 --seeds 5   # real Redis when up
 ```
 
 ---
 
-## Guarantees / non-guarantees
+## Resume (copy-paste)
 
-**Guarantees**
+Full bank + STAR story: **[docs/RESUME.md](./docs/RESUME.md)**
 
-- Per-node state isolated; gossip only via simulated network delivers.
-- Central: `allowed ≤ L` per user while store up (atomic check-and-incr).
-- Fair compare: identical events + locked params both paths.
+**One-liner**
 
-**Non-guarantees**
+> Built a fair twin of gossip-based approximate fleet quota vs Redis atomic rate limiting under identical synthetic load — quantifying safety, availability, and coordination cost.
 
-- Gossip is **not** an exact global cap; partitions **over-allow**.
-- Not strongly consistent; not billing-grade.
-- UI/CLI latency is **in-process** (+ optional DelayStore), not multi-host RTT.
+**Bullets**
+
+- Designed an in-process **twin** of **epidemic fleet counters** vs **Redis atomic admit**, with a **shared event stream** and **edge load balancer** so both paths see the same traffic.
+- Defined multi-tenant **overshoot** as `Σ max(0, allows_u − L)`, plus an analysis matrix (partition-heal, store-down, slow-store, hot-key) and multi-seed CLI summaries.
+- Showed **AP vs CP behavior in numbers**: ~10 gossip overshoot during partition (0 after heal), central overshoot 0; store-down → central 0 allows while gossip continues; ~6 gossip msgs vs 1 INCR per admit.
+- Shipped TypeScript library seams, dual-pane live UI, and reproducible benches — framed as a **systems-design simulation**, not a billing enforcer.
 
 ---
 
@@ -94,44 +112,48 @@ npm run compare:redis -- --requests 200 --seeds 5
 
 ```bash
 npm install
-npm run verify              # tests + demo + compare
-npm test
-npm run demo                # classic mesh vs partition table
+npm run verify                 # unit tests + demo + compare
 npm run compare -- --requests 200 --seeds 5
-npm run bench               # micro ops/s → docs/bench.md
+npm run demo                   # classic mesh vs partition table
 
-# Redis twin
-docker compose up -d        # or: npm run redis:up
-npm run compare:redis -- --requests 200 --seeds 5
+# Live twin + Redis
+docker compose up -d           # or: npm run redis:up
 npm run dev:redis
-# → http://127.0.0.1:8787/docs/sim-dual.html
-#    Run live · Run bench · overshoot strip + scorecards
+# open http://127.0.0.1:8787/docs/sim-dual.html
+# → Run live · Run bench · overshoot strip + scorecards
 ```
 
-### Twin UI
-
-[`docs/sim-dual.html`](./docs/sim-dual.html) — left **gossip mesh**, right **LB → edge → Redis**, shared multi-user load, **overshoot strip**, analysis **scorecards** (Gossip | Central | Δ).
-
-[`docs/sim.html`](./docs/sim.html) — classic single-canvas gossip lab.
+| Script | Purpose |
+|--------|---------|
+| `npm test` | Vitest kill-gates + compare unit tests |
+| `npm run compare` | Analysis matrix (memory if no `REDIS_URL`) |
+| `npm run compare:redis` | Same matrix on Redis |
+| `npm run dev` / `dev:redis` | Twin API + UI |
+| `npm run bench` | In-process ops/s → [docs/bench.md](./docs/bench.md) |
+| `npm run redis:up` / `down` | Fallback Redis without Compose |
 
 ---
 
-## Why not only Redis?
+## Guarantees & non-guarantees
 
-| Approach | Fit |
-|----------|-----|
-| Central counter (Redis) | Strict caps, billing, simple ops; hot key + availability coupling |
-| Sticky + local limit | Easy; weak if clients spread |
-| **Gossip approximate quota** | Soft edge throttle; no shared counter; AP overshoot under partition |
+**This project guarantees**
 
-This repo **implements both** and measures the tradeoff under the same load.
+- Isolated per-node gossip state; counts move only over the simulated network.
+- Central path: per-user `allowed ≤ L` while the store is up (atomic check-and-increment).
+- Fair compare: identical `LoadEvent`s and locked parameters on both paths.
+
+**This project does not guarantee**
+
+- Exact global caps on the gossip path (partitions **over-allow** by design).
+- Production multi-host latency, multi-AZ Redis, or billing-grade enforcement.
+- That in-process p99 equals WAN RTT.
 
 ---
 
 ## Library surface
 
 ```ts
-import { Cluster, TwinEngine, runBenchMatrix } from "./src/index.js";
+import { Cluster, runBenchMatrix, LoadBalancer } from "./src/index.js";
 
 const c = Cluster.init({
   nodes: ["n1", "n2", "n3"],
@@ -140,21 +162,23 @@ const c = Cluster.init({
   ttlTicks: 3,
   seed: 1,
 });
-c.request("n1", "u1");
+
+c.request("n1", "u1"); // { allowed, estimate, local, limit }
 c.tick();
 c.partition("n3");
+c.heal();
 ```
 
 ---
 
-## Benchmarks
+## Project layout
 
-| Kind | Doc | Command |
-|------|-----|---------|
-| **Correctness / tradeoff matrix** | [docs/compare-results.md](./docs/compare-results.md) | `npm run compare` |
-| **In-process ops/s** | [docs/bench.md](./docs/bench.md) | `npm run bench` |
-
-Microbench headline (not a Redis bakeoff): admission ~100–200ns; **gossip `tick` dominates** as nodes × user maps grow.
+```text
+src/           Cluster, Node, Network, limiters, LB, TwinEngine, bench-runner
+scripts/       demo, compare, dev-server, microbench, redis helpers
+tests/         isolation, central store, LB, metrics, live, bench
+docs/          architecture, compare-results, RESUME, sim UIs, bench snapshot
+```
 
 ---
 

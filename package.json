@@ -1,7 +1,7 @@
 {
   "name": "gossip-limit",
   "version": "0.1.0",
-  "description": "Approximate fleet quota via in-process gossip simulation",
+  "description": "Gossip vs Redis fleet quota twin — fair compare under identical load (AP/CP tradeoffs)",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
@@ -16,7 +16,7 @@
     "redis:up": "bash scripts/redis-up.sh",
     "redis:down": "bash scripts/redis-down.sh",
     "bench": "node --expose-gc --import tsx scripts/bench.ts",
-    "verify": "npm test && npm run demo && npm run compare"
+    "verify": "npm test && npm run demo && npm run compare -- --requests 80 --seeds 3"
   },
   "engines": {
     "node": ">=18"

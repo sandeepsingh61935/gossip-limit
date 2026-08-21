@@ -57,6 +57,17 @@ Same outcome shape; central p99 rises slightly (~0.3ms) vs memory (~0.01ms) on h
 | store-down allows | continues (~50) | **0** (fail-closed) |
 | cost model | ~6 gossip msgs/admit (fanout mesh) | **1** store op/admit |
 
+## Tradeoff map (system-design axes)
+
+| Axis | Scenario evidence | Gossip | Central |
+|------|-------------------|--------|---------|
+| **Consistency / safety** | part-heal, mesh | overshoot under cut | overshoot 0 while store up |
+| **Availability** | store-down | keeps admitting | fail-closed (0 allows) |
+| **Partition behavior** | part-heal during/after | overshoot during only | unchanged total cap |
+| **Coordination cost** | mesh cost columns | ~6 msgs/admit | 1 store op/admit |
+| **Latency cost** | slow-5ms / slow-25ms | ~0 in-process | ~delay + overhead |
+| **Fairness of A/B** | all rows | same LoadEvents + params | same LoadEvents + params |
+
 ## How to read this (interview / resume)
 
 1. **Fairness:** both paths see the **same** LB-routed events; only the admit mechanism differs.  
@@ -65,6 +76,8 @@ Same outcome shape; central p99 rises slightly (~0.3ms) vs memory (~0.01ms) on h
 4. **Cost:** gossip pays **message fanout**; central pays **atomic INCR** (and latency if store is slow).  
 5. **Heal:** overshoot accrues **during** the cut, not after heal — convergence does not rewrite history.  
 6. **Non-claim:** p99 here is in-process (+ DelayStore), not multi-AZ Redis RTT.
+
+Resume copy-paste: [RESUME.md](./RESUME.md)
 
 ## Related
 
