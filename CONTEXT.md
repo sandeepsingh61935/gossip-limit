@@ -8,7 +8,7 @@
 | **Local count** | Per-user admits this node has granted in the current window |
 | **Peer snapshot** | Last ingested gossip payload from a peer (counts + tick metadata) |
 | **Estimate** | `local + sum(fresh peer snapshots)` for a user |
-| **Fresh** | Snapshot in-window and age ≤ TTL ticks |
+| **Fresh** | Snapshot in-window and age &lt; TTL ticks (kill-gate aligned) |
 | **Stale** | Snapshot too old; excluded from estimate |
 | **Gossip tick** | One round: each live node push-fanout outbound counters |
 | **Fanout** | Number of random reachable peers per node per tick (default 2) |
@@ -18,6 +18,23 @@
 | **Kill** | Remove node; others expire its data via TTL |
 | **Oracle** | Telemetry counter of allows; never inputs to estimate |
 | **Overshoot** | `max(0, allowedTotal - limit)` under a scenario |
-| **Allow path** | tryAllow → estimate → decide → maybe local++; no oracle read |
+| **Allow path** | tryAllow → decide → maybe commit; gossip never reads oracle |
+| **Limiter** | Admit seam: `tryAllow(nodeId, userId) → Decision` |
+| **GossipLimiter** | Adapter: Cluster request path behind Limiter |
+| **CentralLimiter** | Shared-counter admit path (Redis-style); `nodeId` is routing only |
+| **CentralStore** | Port for global counts: memory test double or **Redis** backend |
+| **Fail-closed** | When store is down, deny admits (default central policy) |
+| **Fail-open** | When store is down, allow without recording (optional; availability over exactness) |
+| **LoadEvent** | Shared compare input: `(t, userId, nodeId)` — same stream to both limiters |
+| **Dual-pane compare** | Left gossip / right central; identical LoadEvents; separate meters + Δ |
+| **EventScheduler** | Owns the shared LoadEvent stream for fair compare (target: server-side) |
+
+## Architecture vocabulary (seams)
+
+| Term | Meaning here |
+|------|----------------|
+| **Seam** | `Limiter.tryAllow`; `CentralStore.tryIncrement`; Network deliver path |
+| **Adapter** | `GossipLimiter`, demo/compare scripts, sim UI, future Redis store + HTTP API |
+| **Deep module** | `Node` (estimate/allow/ingest); future Redis store adapter hides protocol detail |
 
 See [docs/architecture.md](./docs/architecture.md) for HLD/LLD diagrams.
