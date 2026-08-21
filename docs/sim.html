@@ -240,6 +240,40 @@
       padding: 0.75rem;
       font-size: 11px;
     }
+    .compare-panel {
+      display: none;
+      margin-bottom: 0.5rem;
+      border: 2px solid var(--line);
+      background: #1a1424;
+      padding: 0.45rem 0.55rem;
+    }
+    .compare-panel.on { display: block; }
+    .compare-panel h3 {
+      font-family: var(--px);
+      font-size: 0.95rem;
+      margin-bottom: 0.35rem;
+      color: var(--ink);
+    }
+    .compare-panel p {
+      color: var(--dim);
+      font-size: 10px;
+      margin-bottom: 0.4rem;
+      line-height: 1.35;
+    }
+    .compare-panel table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .compare-panel th, .compare-panel td {
+      border: 1px solid var(--line);
+      padding: 0.25rem 0.4rem;
+      text-align: left;
+    }
+    .compare-panel th { color: var(--dim); background: #120e18; }
+    .compare-panel td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .compare-panel .hi { color: var(--deny); font-weight: 700; }
+    .compare-panel .ok { color: var(--wire); font-weight: 700; }
 
     @media (max-width: 700px) {
       .toolbar h1 { width: 100%; }
@@ -267,6 +301,7 @@
     <select id="node-sel" aria-label="target node"></select>
     <span class="sep"></span>
     <button type="button" id="b-demo">mesh vs part</button>
+    <button type="button" id="b-compare" title="gossip vs central under same loads">compare modes</button>
     <button type="button" id="b-win">window++</button>
     <button type="button" id="b-reset">reset</button>
     <span class="sep"></span>
@@ -326,7 +361,9 @@
       <span>tick = slow-mo gossip round</span>
     </div>
     <div class="drawer-body" id="drawer-body">
-      <div class="empty-hint">run the sim — matrix fills as users join</div>
+      <div class="compare-panel" id="compare-panel"></div>
+      <div class="empty-hint" id="matrix-hint">run the sim — matrix fills as users join</div>
+      <div id="matrix-host"></div>
     </div>
   </div>
 
@@ -938,18 +975,21 @@
   function renderTable(force) {
     if (!force && !tableDirty) return;
     tableDirty = false;
-    const body = $("drawer-body");
+    const body = $("matrix-host") || $("drawer-body");
+    const hint = $("matrix-hint");
     const now = performance.now();
     const nodes = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    const users = [...clients.values()].sort((a, b) => numOf(a.userId.replace("u", "n")) - numOf(b.userId.replace("u", "n")));
+    const users = [...clients.values()];
     // stable sort by user number
     users.sort((a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10));
 
     if (!users.length || !nodes.length) {
-      body.innerHTML = '<div class="empty-hint">no active users — hit run or wait for joins</div>';
-      lastTableHtml = body.innerHTML;
+      if (hint) hint.style.display = "block";
+      body.innerHTML = "";
+      lastTableHtml = "";
       return;
     }
+    if (hint) hint.style.display = "none";
 
     let html = '<table class="matrix"><thead><tr><th class="rowhead">user</th>';
     for (const id of nodes) html += "<th>" + id + "</th>";
@@ -992,6 +1032,28 @@
       body.innerHTML = html;
       lastTableHtml = html;
     }
+  }
+
+  function showCompareResults(rows) {
+    const panel = $("compare-panel");
+    if (!panel) return;
+    let html = "<h3>gossip vs central (same loads)</h3>";
+    html += "<p>Central store is <strong>in-process</strong> (Redis-style semantics, not a real Redis). " +
+      "Tradeoff: <span class=\"ok\">exact cap + store dependency</span> vs " +
+      "<span class=\"hi\">no hot key + partition/death overshoot</span>.</p>";
+    html += "<table><thead><tr><th>scenario</th><th>mode</th><th class=\"num\">allowed</th>" +
+      "<th class=\"num\">limit</th><th class=\"num\">overshoot</th><th>note</th></tr></thead><tbody>";
+    for (const r of rows) {
+      const hi = r.overshoot > 0 ? " hi" : (r.mode.indexOf("central") >= 0 && r.allowed <= r.limit ? " ok" : "");
+      html += "<tr><td>" + r.scenario + "</td><td>" + r.mode + "</td>" +
+        "<td class=\"num" + hi + "\">" + r.allowed + "</td>" +
+        "<td class=\"num\">" + r.limit + "</td>" +
+        "<td class=\"num" + hi + "\">" + r.overshoot + "</td>" +
+        "<td>" + r.note + "</td></tr>";
+    }
+    html += "</tbody></table>";
+    panel.innerHTML = html;
+    panel.classList.add("on");
   }
 
   function fireRequest(opts) {
@@ -1414,8 +1476,19 @@
     const dimReq = focusGossip();
     drawBg();
     blit("USERS", 8, 6, dimReq ? "#4a6a40" : C.user, 1);
-    blit("FLEET", ZONE.fleetCx - 14, 6, C.gw, 1);
-    blit("GOSSIP", ZONE.fleetCx + 20, 6, C.gsp, 1);
+    if (isCentral()) {
+      blit("FLEET", ZONE.fleetCx - 14, 6, C.gw, 1);
+      blit("CENTRAL", ZONE.fleetCx + 18, 6, centralStore.up ? C.allow : C.deny, 1);
+      // shared counter chip
+      rect(BW - 100, BH - 28, 96, 14, C.panel2);
+      const fu = clients.has(focusUser) ? focusUser : "?";
+      const g = centralStore.up ? centralStore.get(fu === "?" ? "u1" : fu) : -1;
+      blit(centralStore.up ? ("store " + fu + "=" + g) : "STORE DOWN", BW - 96, BH - 24,
+        centralStore.up ? C.allow : C.deny, 1);
+    } else {
+      blit("FLEET", ZONE.fleetCx - 14, 6, C.gw, 1);
+      blit("GOSSIP", ZONE.fleetCx + 20, 6, C.gsp, 1);
+    }
     const arrC = dimReq ? "#6a5a30" : C.req;
     line(50, 108, 92, 108, arrC, true);
     blit(">", 86, 104, arrC, 1);
@@ -1611,6 +1684,89 @@
     return new Promise((r) => setTimeout(r, reduceMotion ? Math.min(ms, 30) : ms));
   }
 
+  /** Sync headless load for compare (mirrors scripts/compare.ts). */
+  function compareLoadGossip(opts) {
+    const c = new Cluster(idsN(3), limitVal(), DEMO_SEED);
+    if (opts.isolate) c.partition(opts.isolate);
+    let allowed = 0;
+    for (let i = 0; i < DEMO_N; i++) {
+      if (opts.killAt != null && i === opts.killAt) c.kill("n2");
+      const live = c.live();
+      if (!live.length) break;
+      const id = live[i % live.length];
+      if (c.request(id, "u1").allowed) allowed += 1;
+      c.tick();
+    }
+    return allowed;
+  }
+  function compareLoadCentral(opts) {
+    const store = {
+      up: true,
+      n: 0,
+      tryAllow(limit) {
+        if (!this.up) return false;
+        if (this.n < limit) { this.n += 1; return true; }
+        return false;
+      },
+    };
+    let allowed = 0;
+    const limit = limitVal();
+    for (let i = 0; i < DEMO_N; i++) {
+      if (opts.downAt != null && i === opts.downAt) store.up = false;
+      if (store.tryAllow(limit)) allowed += 1;
+    }
+    return allowed;
+  }
+
+  $("b-compare").onclick = async () => {
+    if (busy) return;
+    busy = true;
+    running = false;
+    $("b-run").classList.remove("on");
+    $("b-run").textContent = "run";
+    $("b-compare").disabled = true;
+    $("b-demo").disabled = true;
+    lastMsg = "compare running…";
+    hud();
+
+    const limit = limitVal();
+    const gMesh = compareLoadGossip({});
+    await sleep(40);
+    const gPart = compareLoadGossip({ isolate: "n3" });
+    await sleep(40);
+    const gKill = compareLoadGossip({ killAt: 10 });
+    await sleep(40);
+    const cMesh = compareLoadCentral({});
+    await sleep(40);
+    const cDown = compareLoadCentral({ downAt: 5 });
+
+    const rows = [
+      { scenario: "mesh load", mode: "gossip", allowed: gMesh, limit, overshoot: Math.max(0, gMesh - limit), note: "fanout + tick/req" },
+      { scenario: "partition n3", mode: "gossip", allowed: gPart, limit, overshoot: Math.max(0, gPart - limit), note: "over-allow expected" },
+      { scenario: "kill n2 @10", mode: "gossip", allowed: gKill, limit, overshoot: Math.max(0, gKill - limit), note: "TTL forgets dead counts" },
+      { scenario: "mesh load", mode: "central (sim)", allowed: cMesh, limit, overshoot: Math.max(0, cMesh - limit), note: "exact shared total" },
+      { scenario: "store down @5", mode: "central (sim)", allowed: cDown, limit, overshoot: Math.max(0, cDown - limit), note: "fail-closed" },
+      { scenario: "partition n3", mode: "central (sim)", allowed: cMesh, limit, overshoot: 0, note: "edge cut irrelevant" },
+    ];
+    showCompareResults(rows);
+
+    // stage the live sim on gossip partition so the gap is visible
+    $("sel-mode").value = "gossip";
+    syncStoreUi();
+    reset(3, DEMO_SEED);
+    cluster.partition("n3");
+    lastMsg = "compare done — live stage: gossip partition";
+    meshScore = gMesh;
+    partScore = gPart;
+    hud();
+    tableDirty = true;
+    renderTable(true);
+
+    busy = false;
+    $("b-compare").disabled = false;
+    $("b-demo").disabled = false;
+  };
+
   $("b-demo").onclick = async () => {
     if (busy) return;
     busy = true;
@@ -1618,8 +1774,14 @@
     $("b-run").classList.remove("on");
     $("b-run").textContent = "run";
     $("b-demo").disabled = true;
+    const bCmp = $("b-compare");
+    if (bCmp) bCmp.disabled = true;
     $("ck-tick").checked = true;
     $("sel-route").value = "rr";
+    $("sel-mode").value = "gossip";
+    syncStoreUi();
+    const cp = $("compare-panel");
+    if (cp) cp.classList.remove("on");
 
     reset(3, DEMO_SEED);
     // single user for SPEC fair compare
@@ -1678,6 +1840,7 @@
     renderTable(true);
     busy = false;
     $("b-demo").disabled = false;
+    if ($("b-compare")) $("b-compare").disabled = false;
     fillNodeSelect();
   };
 
