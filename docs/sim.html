@@ -6,76 +6,67 @@
   <title>gossip-limit sim</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #1b1424;
-      --panel: #2a2035;
-      --ink: #f2e6d8;
-      --dim: #9a8ba8;
-      --line: #4a3b58;
-      --wire: #6ec6b8;
-      --wire-down: #c45c7a;
-      --allow: #e8b84a;
-      --pkt: #7eb8ff;
-      --font-ui: "IBM Plex Mono", ui-monospace, monospace;
-      --font-px: "Pixelify Sans", "IBM Plex Mono", sans-serif;
+      --bg: #14101c;
+      --panel: #241c30;
+      --ink: #f4ecdf;
+      --dim: #a898b8;
+      --line: #4a3c5c;
+      --wire: #5fd0c0;
+      --cut: #e07090;
+      --allow: #ffc94a;
+      --deny: #ff7a68;
+      --user: #b8f090;
+      --req: #ffc94a;
+      --gsp: #7ec8ff;
+      --font: "IBM Plex Mono", ui-monospace, monospace;
+      --px: "Pixelify Sans", var(--font);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--ink); }
     body {
-      font-family: var(--font-ui);
+      font-family: var(--font);
       font-size: 12px;
       display: grid;
       grid-template-rows: auto 1fr auto;
       min-height: 100%;
     }
     .bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
+      display: flex; flex-wrap: wrap; align-items: center;
       gap: 0.35rem 0.45rem;
-      padding: 0.5rem 0.7rem;
+      padding: 0.5rem 0.75rem;
       background: var(--panel);
-      border-bottom: 2px solid var(--line);
+      border-bottom: 3px solid var(--line);
     }
     .bar h1 {
-      font-family: var(--font-px);
-      font-size: 1.05rem;
+      font-family: var(--px);
+      font-size: 1.15rem;
       font-weight: 700;
-      margin-right: 0.25rem;
+      margin-right: 0.4rem;
     }
     .bar h1 em { font-style: normal; color: var(--wire); }
-    .sep {
-      width: 2px; height: 1.1rem;
-      background: var(--line);
-      margin: 0 0.1rem;
-    }
+    .sep { width: 3px; height: 1.15rem; background: var(--line); margin: 0 0.15rem; }
     button, select {
-      font-family: var(--font-ui);
+      font-family: var(--font);
       font-size: 11px;
       font-weight: 600;
       color: var(--ink);
-      background: #3a2f48;
-      border: 2px solid var(--line);
-      padding: 0.32rem 0.5rem;
+      background: #352844;
+      border: 3px solid var(--line);
+      padding: 0.35rem 0.55rem;
       cursor: pointer;
     }
-    button:hover, select:hover { border-color: var(--wire); background: #453656; }
+    button:hover, select:hover { border-color: var(--wire); background: #423455; }
     button:active { transform: translateY(1px); }
-    button:focus-visible, select:focus-visible {
-      outline: 2px solid var(--pkt);
-      outline-offset: 2px;
-    }
+    button:focus-visible, select:focus-visible { outline: 2px solid var(--gsp); outline-offset: 2px; }
     button.on { border-color: var(--allow); color: var(--allow); }
-    button.hot { border-color: var(--wire-down); color: #f0b8c8; }
+    button.hot { border-color: var(--cut); color: #ffb0c4; }
     button:disabled { opacity: 0.35; cursor: not-allowed; }
     label.chk {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.28rem;
-      color: var(--dim);
-      user-select: none;
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      color: var(--dim); user-select: none;
     }
     label.chk input { accent-color: var(--wire); }
     #wrap {
@@ -83,70 +74,63 @@
       min-height: 0;
       display: grid;
       place-items: center;
-      overflow: hidden;
-      background: linear-gradient(180deg, #22182e 0%, var(--bg) 45%, #15101c 100%);
-    }
-    #wrap::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      opacity: 0.07;
-      pointer-events: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='1' height='1' fill='%23fff'/%3E%3C/svg%3E");
-      background-size: 4px 4px;
-      image-rendering: pixelated;
+      background: #100c16;
+      overflow: auto;
     }
     canvas#c {
-      width: min(1000px, 100%);
+      width: min(1100px, 100%);
       height: auto;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
-      border: 2px solid var(--line);
-      background: #120e18;
-      box-shadow: 0 0 0 2px #0a0810, 8px 8px 0 #0a0810;
+      border: 3px solid var(--line);
+      background: #0c0a12;
+      box-shadow: 6px 6px 0 #08060c;
       cursor: crosshair;
     }
     .foot {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-      gap: 2px;
+      grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      gap: 3px;
       background: var(--line);
-      border-top: 2px solid var(--line);
+      border-top: 3px solid var(--line);
     }
-    .foot > div {
-      background: var(--panel);
-      padding: 0.4rem 0.6rem;
-      min-width: 0;
-    }
-    .foot .k {
-      color: var(--dim);
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
+    .foot > div { background: var(--panel); padding: 0.45rem 0.6rem; min-width: 0; }
+    .foot .k { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
     .foot .v {
-      font-family: var(--font-px);
-      font-size: 1rem;
+      font-family: var(--px);
+      font-size: 1.05rem;
       font-weight: 700;
-      margin-top: 0.08rem;
+      margin-top: 0.1rem;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .foot .v.warn { color: #e07060; }
+    .foot .v.warn { color: var(--deny); }
     .foot .v.ok { color: var(--wire); }
     .foot .v.gold { color: var(--allow); }
-    .hint {
+    .legend {
       position: absolute;
-      left: 0.7rem;
-      bottom: 0.7rem;
+      left: 0.75rem;
+      bottom: 0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.75rem;
+      font-size: 11px;
       color: var(--dim);
-      font-size: 10px;
       pointer-events: none;
+      background: rgba(20, 16, 28, 0.85);
+      border: 2px solid var(--line);
+      padding: 0.35rem 0.55rem;
     }
-    @media (max-width: 640px) {
+    .legend b { font-weight: 600; }
+    .legend .u { color: var(--user); }
+    .legend .r { color: var(--req); }
+    .legend .g { color: var(--gsp); }
+    .legend .a { color: var(--allow); }
+    .legend .d { color: var(--deny); }
+    @media (max-width: 700px) {
       .bar h1 { width: 100%; }
-      .hint { display: none; }
+      .legend { display: none; }
     }
   </style>
 </head>
@@ -182,8 +166,15 @@
   </div>
 
   <div id="wrap">
-    <canvas id="c" width="500" height="300" aria-label="mesh simulation"></canvas>
-    <p class="hint">click node · +/− grows mesh · fanout stays 2</p>
+    <canvas id="c" width="880" height="480" aria-label="user to cluster simulation"></canvas>
+    <div class="legend">
+      <span class="u"><b>■</b> users</span>
+      <span class="r"><b>■</b> request</span>
+      <span class="g"><b>■</b> gossip</span>
+      <span class="a"><b>■</b> allow</span>
+      <span class="d"><b>■</b> deny</span>
+      <span>bars: local / estimate</span>
+    </div>
   </div>
 
   <div class="foot">
@@ -192,24 +183,24 @@
     <div><div class="k">overshoot</div><div class="v" id="f-ov">0</div></div>
     <div><div class="k">tick</div><div class="v" id="f-tk">0</div></div>
     <div><div class="k">mesh</div><div class="v ok" id="f-md">full</div></div>
-    <div><div class="k">edges up</div><div class="v" id="f-ed">—</div></div>
+    <div><div class="k">edges</div><div class="v" id="f-ed">—</div></div>
     <div><div class="k">local</div><div class="v" id="f-lo">—</div></div>
     <div><div class="k">estimate</div><div class="v" id="f-es">—</div></div>
     <div><div class="k">last</div><div class="v" id="f-ls">—</div></div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script>
 (() => {
   "use strict";
 
+  /* ── domain (cluster semantics) ─────────────────────────── */
   const USER = "u1";
   const FANOUT = 2;
   const TTL = 3;
   const DEMO_SEED = 0x90551b;
   const DEMO_N = 30;
   const MIN_N = 1;
-  const MAX_N = 24;
+  const MAX_N = 16;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function makeRng(seed) {
@@ -220,6 +211,13 @@
       r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
       return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     };
+  }
+  function numOf(id) {
+    const m = /^n(\d+)$/.exec(id);
+    return m ? Number(m[1]) : 0;
+  }
+  function idsN(n) {
+    return Array.from({ length: n }, (_, i) => "n" + (i + 1));
   }
 
   class Node {
@@ -267,7 +265,6 @@
         receivedTick: atTick,
       });
     }
-    /** Drop views of dead peers (sim convenience; real nodes expire via TTL). */
     dropPeer(id) { this.peerViews.delete(id); }
     rollover() {
       this.windowStart += 1;
@@ -299,16 +296,13 @@
       this.edges.clear();
       const ids = [...this.nodes.keys()];
       for (const a of ids) for (const b of ids) if (a !== b) this.edges.add(a + "->" + b);
-      // re-apply isolation if still live
       if (this.isolated && this.nodes.has(this.isolated)) {
         const id = this.isolated;
         for (const k of [...this.edges]) {
           const [a, b] = k.split("->");
           if (a === id || b === id) this.edges.delete(k);
         }
-      } else {
-        this.isolated = null;
-      }
+      } else this.isolated = null;
     }
     canDeliver(a, b) {
       return a !== b && this.nodes.has(a) && this.nodes.has(b) && this.edges.has(a + "->" + b);
@@ -359,21 +353,18 @@
       this.linkAll();
       return true;
     }
-    /** Join a new gateway; full-mesh edges among live nodes (minus isolation). */
     addNode() {
       if (this.nodes.size >= MAX_N) return null;
       this._seq += 1;
       const id = "n" + this._seq;
       const node = new Node(id, this.limit, () => { this.oracle++; });
       node.currentTick = this.currentTick;
-      node.windowStart = this.nodes.size
-        ? this.nodes.values().next().value.windowStart
-        : 0;
+      const any = this.nodes.values().next().value;
+      node.windowStart = any ? any.windowStart : 0;
       this.nodes.set(id, node);
       this.linkAll();
       return id;
     }
-    /** Remove highest-id live node (not kill-target UI — shrink fleet). */
     removeLast() {
       if (this.nodes.size <= MIN_N) return null;
       const ids = this.live().sort((a, b) => numOf(a) - numOf(b));
@@ -385,92 +376,183 @@
       this.limit = n;
       for (const node of this.nodes.values()) node.setLimit(n);
     }
-    rollover() {
-      for (const n of this.nodes.values()) n.rollover();
-    }
+    rollover() { for (const n of this.nodes.values()) n.rollover(); }
     live() { return [...this.nodes.keys()]; }
-    edgeCount() {
-      let n = 0;
-      for (const _ of this.edges) n++;
-      return n;
-    }
+    edgeCount() { return this.edges.size; }
   }
 
-  function numOf(id) {
-    const m = /^n(\d+)$/.exec(id);
-    return m ? Number(m[1]) : 0;
-  }
-
-  function idsN(n) {
-    return Array.from({ length: n }, (_, i) => "n" + (i + 1));
-  }
-
-  /* ===== canvas ===== */
-  const W = 500, H = 300, PX = 2;
+  /* ── canvas (high internal res, nearest scale) ──────────── */
+  // logical pixel grid — larger cells = readable text
+  const BW = 440; // buffer width
+  const BH = 240; // buffer height
+  const SCALE = 2; // display = 880×480
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
+
   const buf = document.createElement("canvas");
-  buf.width = W / PX; // 250
-  buf.height = H / PX; // 150
+  buf.width = BW;
+  buf.height = BH;
   const g = buf.getContext("2d");
   g.imageSmoothingEnabled = false;
 
-  const COL = {
-    bg: "#120e18",
-    grid: "#1c1624",
-    wire: "#3d8f84",
-    wireDown: "#8a3d52",
-    node: "#c4a574",
-    nodeDark: "#8a7350",
-    nodeHi: "#e8d4a8",
-    ink: "#f2e6d8",
-    dim: "#7a6b88",
-    allow: "#e8b84a",
-    deny: "#e07060",
-    pkt: "#7eb8ff",
-    barL: "#5ec4e0",
-    barE: "#e8b84a",
-    cut: "#c45c7a",
-    dead: "#4a3d55",
-    panel: "#2a2035",
+  const C = {
+    bg: "#0c0a12",
+    panel: "#1a1424",
+    panel2: "#241c30",
+    line: "#4a3c5c",
+    ink: "#f4ecdf",
+    dim: "#8a7a9a",
+    wire: "#3a8f84",
+    wireHi: "#5fd0c0",
+    cut: "#e07090",
+    gw: "#d4b07a",
+    gwHi: "#f0dcb0",
+    gwDk: "#8a7048",
+    allow: "#ffc94a",
+    deny: "#ff7a68",
+    user: "#b8f090",
+    userDk: "#5a8a40",
+    req: "#ffc94a",
+    gsp: "#7ec8ff",
+    barL: "#5ec8e8",
+    barE: "#ffc94a",
+    lb: "#c0b0e0",
+  };
+
+  /* tiny 3×5 digit/letter blit for crisp labels */
+  const GLYPH = {
+    "0": ["111","101","101","101","111"],
+    "1": ["010","110","010","010","111"],
+    "2": ["111","001","111","100","111"],
+    "3": ["111","001","111","001","111"],
+    "4": ["101","101","111","001","001"],
+    "5": ["111","100","111","001","111"],
+    "6": ["111","100","111","101","111"],
+    "7": ["111","001","010","010","010"],
+    "8": ["111","101","111","101","111"],
+    "9": ["111","101","111","001","111"],
+    "n": ["000","000","110","101","101"],
+    "L": ["100","100","100","100","111"],
+    "E": ["111","100","110","100","111"],
+    "A": ["010","101","111","101","101"],
+    "D": ["110","101","101","101","110"],
+    "/": ["001","001","010","100","100"],
+    ":": ["000","010","000","010","000"],
+    " ": ["000","000","000","000","000"],
+    "u": ["000","000","101","101","111"],
+    "s": ["000","011","110","001","110"],
+    "e": ["000","111","111","100","111"],
+    "r": ["000","110","101","100","100"],
+    "R": ["110","101","110","101","101"],
+    "q": ["000","111","101","111","001"],
+    "G": ["111","100","101","101","111"],
+    "O": ["111","101","101","101","111"],
+    "S": ["111","100","111","001","111"],
+    "P": ["111","101","111","100","100"],
+    "I": ["111","010","010","010","111"],
+    "T": ["111","010","010","010","010"],
+    "C": ["111","100","100","100","111"],
+    "H": ["101","101","111","101","101"],
+    "F": ["111","100","110","100","100"],
+    "M": ["101","111","111","101","101"],
+    "W": ["101","101","101","111","101"],
+    "B": ["110","101","110","101","110"],
+    "V": ["101","101","101","101","010"],
+    "Y": ["101","101","010","010","010"],
+    "K": ["101","101","110","101","101"],
+    "N": ["101","111","111","111","101"],
+    "-": ["000","000","111","000","000"],
+    ">": ["100","010","001","010","100"],
+    "+": ["000","010","111","010","000"],
+    "x": ["000","101","010","101","000"],
+    "=": ["000","111","000","111","000"],
+  };
+
+  function pset(x, y, c) {
+    g.fillStyle = c;
+    g.fillRect(x | 0, y | 0, 1, 1);
+  }
+  function rect(x, y, w, h, c) {
+    g.fillStyle = c;
+    g.fillRect(x | 0, y | 0, w | 0, h | 0);
+  }
+  function line(x0, y0, x1, y1, c, thick) {
+    x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
+    let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      pset(x0, y0, c);
+      if (thick) {
+        pset(x0 + 1, y0, c);
+        pset(x0, y0 + 1, c);
+      }
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function blit(str, x, y, c, scale) {
+    scale = scale || 1;
+    let ox = x;
+    const s = String(str);
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const rows = GLYPH[ch] || GLYPH[" "] || ["111","101","111","101","111"];
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 3; col++) {
+          if (rows[row][col] === "1") {
+            rect(ox + col * scale, y + row * scale, scale, scale, c);
+          }
+        }
+      }
+      ox += 4 * scale;
+    }
+  }
+
+  /* layout regions */
+  // left: users, mid: load balancer, right: gateway ring
+  const ZONE = {
+    userX: 18,
+    lbX: 100,
+    fleetCx: 290,
+    fleetCy: 118,
   };
 
   let cluster = new Cluster(idsN(3), 10, DEMO_SEED);
-  let layout = {}; // id -> {x,y}
+  let layout = {}; // gateway positions
   let rr = 0;
   let running = false;
   let busy = false;
   let lastMsg = "—";
   let flash = {};
-  let packets = [];
+  let packets = []; // {kind:'req'|'gsp'|'dec', ...}
   let shake = 0;
   let meshScore = null;
   let partScore = null;
+  let userPulse = 0;
 
   const $ = (id) => document.getElementById(id);
-
   function limitVal() { return Number($("sel-limit").value); }
 
   function rebuildLayout() {
     const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
     const n = live.length;
     layout = {};
-    const cx = (buf.width / 2) | 0;
-    const cy = ((buf.height - 14) / 2) | 0;
+    const cx = ZONE.fleetCx;
+    const cy = ZONE.fleetCy;
     if (n === 1) {
-      layout[live[0]] = { x: cx - 12, y: cy - 10 };
+      layout[live[0]] = { x: cx - 16, y: cy - 14 };
       return;
     }
-    // radius grows slowly with n; clamp to canvas
-    const R = Math.min(58, 28 + n * 2.2) | 0;
+    const R = Math.min(78, 36 + n * 3.5);
     for (let i = 0; i < n; i++) {
       const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      const x = (cx + Math.cos(ang) * R - 12) | 0;
-      const y = (cy + Math.sin(ang) * R * 0.78 - 10) | 0;
       layout[live[i]] = {
-        x: Math.max(2, Math.min(buf.width - 40, x)),
-        y: Math.max(2, Math.min(buf.height - 40, y)),
+        x: (cx + Math.cos(ang) * R - 16) | 0,
+        y: (cy + Math.sin(ang) * R * 0.82 - 12) | 0,
       };
     }
   }
@@ -487,7 +569,7 @@
       sel.appendChild(o);
     }
     if (live.includes(cur)) sel.value = cur;
-    else if (live.length) sel.value = live[live.length - 1];
+    else if (live.length) sel.value = live[0];
     $("b-add").disabled = live.length >= MAX_N || busy;
     $("b-sub").disabled = live.length <= MIN_N || busy;
     $("b-kill").disabled = !live.length || busy;
@@ -498,6 +580,13 @@
     return $("node-sel").value || cluster.live()[0];
   }
 
+  function gwPos(id) {
+    const p = layout[id];
+    if (!p) return null;
+    if (cluster.isolated === id) return { x: p.x + 14, y: p.y - 10 };
+    return p;
+  }
+
   function reset(n, seed) {
     running = false;
     $("b-run").classList.remove("on");
@@ -506,82 +595,37 @@
     packets = [];
     flash = {};
     meshScore = partScore = null;
-    const fallback = cluster.live().length || 3;
+    const fallback = 3;
     const count = Math.max(MIN_N, Math.min(MAX_N, n ?? fallback));
     cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
     rebuildLayout();
     fillNodeSelect();
-    lastMsg = "reset ×" + count;
+    lastMsg = "reset x" + count;
     hud();
   }
 
   function hud() {
     const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    $("f-n").textContent = String(live.length) + " / " + MAX_N;
+    $("f-n").textContent = live.length + "/" + MAX_N;
     $("f-or").textContent = String(cluster.oracle);
     const ov = Math.max(0, cluster.oracle - cluster.limit);
     $("f-ov").textContent = String(ov);
     $("f-ov").className = "v" + (ov > 0 ? " warn" : "");
     $("f-tk").textContent = String(cluster.currentTick);
-    const md = cluster.isolated
-      ? "cut " + cluster.isolated
-      : "full";
-    $("f-md").textContent = md;
+    $("f-md").textContent = cluster.isolated ? "cut " + cluster.isolated : "full";
     $("f-md").className = "v" + (cluster.isolated ? " warn" : " ok");
-    // directed edges / 2 ≈ undirected pairs when full mesh
-    const e = cluster.edgeCount();
-    $("f-ed").textContent = String(e) + " dir";
-    // compact locals when many nodes
-    if (live.length <= 8) {
-      $("f-lo").textContent = live.map((id) => id.replace("n", "") + ":" + cluster.nodes.get(id).getLocal()).join(" ");
-      $("f-es").textContent = live.map((id) => id.replace("n", "") + "=" + cluster.nodes.get(id).estimate()).join(" ");
+    $("f-ed").textContent = String(cluster.edgeCount());
+    if (live.length <= 6) {
+      $("f-lo").textContent = live.map((id) => id.slice(1) + ":" + cluster.nodes.get(id).getLocal()).join(" ");
+      $("f-es").textContent = live.map((id) => id.slice(1) + "=" + cluster.nodes.get(id).estimate()).join(" ");
     } else {
       const locs = live.map((id) => cluster.nodes.get(id).getLocal());
       const ests = live.map((id) => cluster.nodes.get(id).estimate());
       const sum = (a) => a.reduce((x, y) => x + y, 0);
-      const mx = (a) => Math.max(0, ...a);
-      $("f-lo").textContent = "Σ" + sum(locs) + " max" + mx(locs);
-      $("f-es").textContent = "Σest" + sum(ests) + " max" + mx(ests);
+      $("f-lo").textContent = "sum " + sum(locs);
+      $("f-es").textContent = "sum " + sum(ests);
     }
     $("f-ls").textContent = lastMsg;
-  }
-
-  function pos(id) {
-    const p = layout[id];
-    if (!p) return null;
-    if (cluster.isolated === id) return { x: p.x + 10, y: p.y - 6 };
-    return p;
-  }
-
-  function doRequest(id) {
-    if (!cluster.nodes.has(id)) {
-      lastMsg = id + " dead";
-      hud();
-      return null;
-    }
-    const d = cluster.request(id);
-    flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 12 };
-    if (d.allowed) shake = 2;
-    lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " e" + d.estimate + " l" + d.local;
-    if ($("ck-tick").checked) doTick();
-    else hud();
-    return d;
-  }
-
-  function doTick() {
-    const del = cluster.tick();
-    for (const d of del) {
-      const a = pos(d.from), b = pos(d.to);
-      if (!a || !b) continue;
-      packets.push({
-        x: a.x + 12, y: a.y + 8,
-        tx: b.x + 12, ty: b.y + 8,
-        life: 0,
-        max: reduceMotion ? 3 : Math.max(6, 12 - (cluster.live().length >> 2)),
-      });
-    }
-    lastMsg = "tick#" + cluster.currentTick + " +" + del.length + "pkt";
-    hud();
   }
 
   function nextLive() {
@@ -592,149 +636,317 @@
     return id;
   }
 
-  /* draw */
-  function rect(x, y, w, h, c) {
-    g.fillStyle = c;
-    g.fillRect(x | 0, y | 0, w | 0, h | 0);
-  }
-  function pset(x, y, c) {
-    g.fillStyle = c;
-    g.fillRect(x | 0, y | 0, 1, 1);
-  }
-  function line(x0, y0, x1, y1, c, dash) {
-    x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
-    let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy, n = 0;
-    for (;;) {
-      if (!dash || (n & 2) === 0) pset(x0, y0, c);
-      if (x0 === x1 && y0 === y1) break;
-      const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; x0 += sx; }
-      if (e2 <= dx) { err += dx; y0 += sy; }
-      n++;
+  /** Full path: user → LB → gateway tryAllow → optional tick gossip */
+  function doRequest(id, opts) {
+    opts = opts || {};
+    if (!cluster.nodes.has(id)) {
+      lastMsg = id + " dead";
+      hud();
+      return null;
     }
-  }
-  function text(str, x, y, c) {
-    g.fillStyle = c;
-    g.font = "5px monospace";
-    g.textBaseline = "top";
-    g.fillText(str, x, y);
+    const fromUser = opts.userIndex ?? (rr % 4);
+    const u = userSlot(fromUser);
+    const lb = { x: ZONE.lbX + 10, y: 110 };
+    const gw = gwPos(id);
+    if (!gw) return null;
+
+    // phase 1: user → LB (visual only)
+    packets.push({
+      kind: "req",
+      x: u.x + 6, y: u.y + 4,
+      tx: lb.x, ty: lb.y,
+      life: 0, max: reduceMotion ? 4 : 8,
+      phase: 1,
+      gwId: id,
+      fromUser,
+    });
+    // decision deferred until packet arrives — queue work
+    pendingArrivals.push({
+      at: performance.now() + (reduceMotion ? 90 : 220),
+      id,
+      viaLb: true,
+    });
+    userPulse = 10;
+    lastMsg = "req -> " + id;
+    hud();
+    return true;
   }
 
-  function drawNode(x, y, id, isolated, fl) {
-    const body = fl || COL.node;
-    const hi = COL.nodeHi;
-    const dk = COL.nodeDark;
-    rect(x + 2, y + 13, 20, 2, "#0a0810");
-    rect(x, y + 2, 22, 11, body);
-    rect(x + 1, y + 3, 20, 2, hi);
-    for (let i = 0; i < 3; i++) rect(x + 3 + i * 6, y + 7, 4, 4, dk);
-    rect(x + 10, y, 2, 3, isolated ? COL.cut : COL.pkt);
-    // label short
-    const label = id.length > 3 ? id.slice(1) : id;
-    rect(x + 4, y + 15, 14, 5, COL.panel);
-    text(label, x + 6, y + 15, COL.ink);
+  const pendingArrivals = [];
+
+  function completeRequest(id) {
+    if (!cluster.nodes.has(id)) return;
+    const d = cluster.request(id);
+    const gw = gwPos(id);
+    flash[id] = { c: d.allowed ? C.allow : C.deny, t: 16 };
+    if (d.allowed) shake = 3;
+
+    // decision spark at gateway
+    if (gw) {
+      packets.push({
+        kind: "dec",
+        x: gw.x + 14, y: gw.y - 2,
+        tx: gw.x + 14, ty: gw.y - 18,
+        life: 0, max: reduceMotion ? 4 : 10,
+        ok: d.allowed,
+      });
+    }
+
+    lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " E" + d.estimate + " L" + d.local;
+    if ($("ck-tick").checked) doTick();
+    else hud();
+  }
+
+  function doTick() {
+    const del = cluster.tick();
+    for (const d of del) {
+      const a = gwPos(d.from), b = gwPos(d.to);
+      if (!a || !b) continue;
+      packets.push({
+        kind: "gsp",
+        x: a.x + 16, y: a.y + 10,
+        tx: b.x + 16, ty: b.y + 10,
+        life: 0,
+        max: reduceMotion ? 5 : 12,
+      });
+    }
+    lastMsg = "tick#" + cluster.currentTick + " gsp x" + del.length;
+    hud();
+  }
+
+  /* ── sprites ────────────────────────────────────────────── */
+  function drawUser(x, y, lit) {
+    // body
+    rect(x + 4, y + 6, 6, 8, lit ? C.user : C.userDk);
+    rect(x + 5, y + 2, 4, 4, lit ? C.user : "#7ab858"); // head
+    rect(x + 3, y + 14, 3, 4, C.userDk); // legs
+    rect(x + 8, y + 14, 3, 4, C.userDk);
+    rect(x + 2, y + 8, 2, 3, C.userDk); // arms
+    rect(x + 10, y + 8, 2, 3, C.userDk);
+  }
+
+  function userSlot(i) {
+    return { x: ZONE.userX, y: 48 + i * 36 };
+  }
+
+  function drawLB(x, y) {
+    rect(x, y, 28, 36, C.panel2);
+    rect(x + 2, y + 2, 24, 8, C.lb);
+    blit("RR", x + 6, y + 3, C.panel, 1);
+    rect(x + 4, y + 14, 20, 4, C.line);
+    rect(x + 4, y + 20, 20, 4, C.line);
+    rect(x + 4, y + 26, 20, 4, C.line);
+    blit("LB", x + 8, y + 38, C.dim, 1);
+  }
+
+  function drawGateway(x, y, id, isolated, fl) {
+    const body = fl || C.gw;
+    // shadow
+    rect(x + 3, y + 30, 30, 3, "#06040a");
+    // chassis
+    rect(x, y + 4, 32, 26, body);
+    rect(x + 2, y + 6, 28, 4, C.gwHi);
+    // drive bays
+    for (let i = 0; i < 3; i++) {
+      rect(x + 4 + i * 9, y + 13, 7, 12, C.gwDk);
+      pset(x + 6 + i * 9, y + 15, fl || C.gsp);
+    }
+    // antenna
+    rect(x + 14, y, 4, 5, isolated ? C.cut : C.gsp);
+    rect(x + 13, y, 6, 2, C.gwHi);
+    // nameplate
+    rect(x + 6, y + 33, 20, 9, C.panel2);
+    blit(id, x + 8, y + 35, C.ink, 1);
   }
 
   function drawBars(x, y, local, est, lim) {
-    const w = 22;
-    rect(x, y + 21, w, 2, "#0a0810");
-    rect(x, y + 24, w, 2, "#0a0810");
-    rect(x, y + 21, Math.max(0, (w * Math.min(1, local / lim)) | 0), 2, COL.barL);
-    rect(x, y + 24, Math.max(0, (w * Math.min(1, est / lim)) | 0), 2, COL.barE);
+    const w = 32;
+    const h = 4;
+    rect(x, y + 44, w, h, "#06040a");
+    rect(x, y + 50, w, h, "#06040a");
+    const lw = Math.max(0, Math.min(w, ((local / lim) * w) | 0));
+    const ew = Math.max(0, Math.min(w, ((est / lim) * w) | 0));
+    rect(x, y + 44, lw, h, C.barL);
+    rect(x, y + 50, ew, h, C.barE);
+    // labels left of bars
+    blit("L" + local, x - 2, y + 58, C.barL, 1);
+    blit("E" + est, x + 16, y + 58, C.barE, 1);
+  }
+
+  function drawZoneLabels() {
+    blit("USERS", 12, 12, C.user, 1);
+    blit("REQUESTS", 12, 20, C.dim, 1);
+    blit("FLEET", ZONE.fleetCx - 16, 12, C.gw, 1);
+    blit("GOSSIP MESH", ZONE.fleetCx - 28, 20, C.dim, 1);
+    // flow arrows strip
+    blit("u1", 12, 28, C.dim, 1);
+    line(48, 120, 95, 120, C.req, true);
+    blit(">", 88, 116, C.req, 1);
+    line(130, 120, 175, 120, C.req, true);
+    blit(">", 168, 116, C.req, 1);
+  }
+
+  function drawRingWires() {
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    // draw only ring + a few chords (not full mesh clutter)
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i];
+      const b = live[(i + 1) % live.length];
+      if (live.length === 1) break;
+      const pa = gwPos(a), pb = gwPos(b);
+      if (!pa || !pb) continue;
+      const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
+      line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, up ? C.wire : C.cut, true);
+    }
+    // optional diameter chords every other for n>3 (still sparse)
+    if (live.length >= 4) {
+      for (let i = 0; i < live.length; i += 2) {
+        const a = live[i];
+        const b = live[(i + (live.length >> 1)) % live.length];
+        if (a === b) continue;
+        const pa = gwPos(a), pb = gwPos(b);
+        if (!pa || !pb) continue;
+        const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
+        if (!up) {
+          line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, C.cut, false);
+        } else if (live.length <= 8) {
+          // faint mesh hint
+          g.globalAlpha = 0.35;
+          line(pa.x + 16, pa.y + 16, pb.x + 16, pb.y + 16, C.wire, false);
+          g.globalAlpha = 1;
+        }
+      }
+    }
   }
 
   function drawBg() {
-    rect(0, 0, buf.width, buf.height, COL.bg);
-    for (let y = 0; y < buf.height; y += 8) {
-      for (let x = 0; x < buf.width; x += 8) {
-        if (((x + y) / 8) & 1) pset(x, y, COL.grid);
-      }
-    }
-    rect(0, buf.height - 12, buf.width, 12, "#0e0a14");
-    text("N=" + cluster.live().length + " fanout=" + FANOUT + " ttl=" + TTL, 3, buf.height - 8, COL.dim);
+    rect(0, 0, BW, BH, C.bg);
+    // left panel users
+    rect(0, 0, 88, BH, "#100e18");
+    rect(87, 0, 2, BH, C.line);
+    // floor
+    rect(0, BH - 16, BW, 16, "#0a0810");
+    blit("fanout " + FANOUT + "  ttl " + TTL + "  user " + USER, 4, BH - 11, C.dim, 1);
   }
 
-  function frame() {
+  function frame(now) {
+    // pending request arrivals: user→LB then LB→gw then decide
+    pendingArrivals.sort((a, b) => a.at - b.at);
+    while (pendingArrivals.length && pendingArrivals[0].at <= now) {
+      const p = pendingArrivals.shift();
+      if (p.decide) {
+        completeRequest(p.id);
+        continue;
+      }
+      const lb = { x: ZONE.lbX + 14, y: 118 };
+      const gw = gwPos(p.id);
+      if (!gw) continue;
+      packets.push({
+        kind: "req",
+        x: lb.x, y: lb.y,
+        tx: gw.x + 8, ty: gw.y + 12,
+        life: 0, max: reduceMotion ? 4 : 8,
+        phase: 2,
+        gwId: p.id,
+      });
+      pendingArrivals.push({
+        at: now + (reduceMotion ? 80 : 180),
+        id: p.id,
+        decide: true,
+      });
+    }
+
+    // animate packets
     for (const p of packets) {
       p.life++;
       const t = Math.min(1, p.life / p.max);
       const e = t * t * (3 - 2 * t);
+      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 8 : Math.sin(t * Math.PI) * 4;
       p.cx = p.x + (p.tx - p.x) * e;
-      p.cy = p.y + (p.ty - p.y) * e - Math.sin(t * Math.PI) * 5;
+      p.cy = p.y + (p.ty - p.y) * e - lift;
     }
     packets = packets.filter((p) => p.life <= p.max);
+
     for (const id of Object.keys(flash)) {
       flash[id].t--;
       if (flash[id].t <= 0) delete flash[id];
     }
     if (shake > 0) shake--;
+    if (userPulse > 0) userPulse--;
 
     drawBg();
+    drawZoneLabels();
 
-    const live = cluster.live();
-    // wires: only undirected pairs among live
-    const many = live.length > 10;
-    for (let i = 0; i < live.length; i++) {
-      for (let j = i + 1; j < live.length; j++) {
-        const a = live[i], b = live[j];
-        const pa = pos(a), pb = pos(b);
-        if (!pa || !pb) continue;
-        const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
-        // skip most up-wires when dense — only draw spokes to keep readable
-        if (many && up && (i + j) % 3 !== 0) continue;
-        const c = up ? COL.wire : COL.wireDown;
-        line(pa.x + 11, pa.y + 7, pb.x + 11, pb.y + 7, c, !up);
-      }
+    // users
+    for (let i = 0; i < 4; i++) {
+      const u = userSlot(i);
+      drawUser(u.x, u.y, userPulse > 0 && (i === (rr % 4)));
+      blit("u1", u.x + 16, u.y + 6, C.dim, 1);
     }
 
+    // LB
+    drawLB(ZONE.lbX, 100);
+
+    // wires + gateways
+    drawRingWires();
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
     for (const id of live) {
-      const p = pos(id);
+      const p = gwPos(id);
       if (!p) continue;
       const n = cluster.nodes.get(id);
-      drawNode(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
+      drawGateway(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
       drawBars(p.x, p.y, n.getLocal(), n.estimate(), cluster.limit);
-      if (live.length <= 12) {
-        text("L" + n.getLocal(), p.x + 24, p.y + 3, COL.barL);
-        text("E" + n.estimate(), p.x + 24, p.y + 9, COL.barE);
+    }
+
+    // packets on top
+    for (const p of packets) {
+      const x = p.cx | 0, y = p.cy | 0;
+      if (p.kind === "req") {
+        rect(x, y, 5, 5, C.req);
+        pset(x + 2, y + 2, C.ink);
+      } else if (p.kind === "gsp") {
+        rect(x, y, 5, 5, C.gsp);
+        rect(x + 1, y + 1, 3, 3, C.ink);
+      } else if (p.kind === "dec") {
+        rect(x, y, 7, 7, p.ok ? C.allow : C.deny);
+        blit(p.ok ? "A" : "D", x + 1, y + 1, C.panel, 1);
       }
     }
 
-    for (const p of packets) {
-      rect(p.cx | 0, p.cy | 0, 3, 3, COL.pkt);
-      pset((p.cx | 0) + 1, (p.cy | 0) + 1, COL.ink);
-    }
-
+    // scores
     if (meshScore != null || partScore != null) {
-      rect(2, 2, 84, 18, COL.panel);
-      text("mesh " + (meshScore ?? "-"), 4, 3, COL.ink);
-      text("part " + (partScore ?? "-"), 4, 10,
-        partScore != null && meshScore != null && partScore > meshScore ? COL.allow : COL.ink);
+      rect(BW - 92, 4, 88, 22, C.panel2);
+      blit("mesh " + (meshScore ?? "-"), BW - 88, 7, C.ink, 1);
+      const ok = partScore != null && meshScore != null && partScore > meshScore;
+      blit("part " + (partScore ?? "-"), BW - 88, 16, ok ? C.allow : C.ink, 1);
     }
 
+    // blit to screen
     ctx.save();
-    if (shake) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
+    if (shake) ctx.translate((Math.random() * 2 - 1) * shake * SCALE, (Math.random() * 2 - 1) * shake * SCALE);
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(buf, 0, 0, W, H);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
     ctx.restore();
+
     requestAnimationFrame(frame);
   }
 
-  function canvasToBuf(ev) {
-    const r = canvas.getBoundingClientRect();
-    return {
-      x: (ev.clientX - r.left) * (buf.width / r.width),
-      y: (ev.clientY - r.top) * (buf.height / r.height),
-    };
-  }
+  /* hit-test gateways */
   canvas.addEventListener("click", (ev) => {
     if (busy) return;
-    const { x, y } = canvasToBuf(ev);
+    const r = canvas.getBoundingClientRect();
+    const x = (ev.clientX - r.left) * (BW / r.width);
+    const y = (ev.clientY - r.top) * (BH / r.height);
+    // click user row → request next RR
+    if (x < 88) {
+      const id = nextLive();
+      if (id) doRequest(id);
+      return;
+    }
     for (const id of cluster.live()) {
-      const p = pos(id);
-      if (p && x >= p.x && x <= p.x + 22 && y >= p.y && y <= p.y + 18) {
+      const p = gwPos(id);
+      if (p && x >= p.x && x <= p.x + 32 && y >= p.y && y <= p.y + 42) {
         $("node-sel").value = id;
         doRequest(id);
         return;
@@ -749,36 +961,25 @@
     if (id) doRequest(id);
   };
   $("b-tick").onclick = () => { if (!busy) doTick(); };
-
   $("b-add").onclick = () => {
     if (busy) return;
     const id = cluster.addNode();
-    if (!id) {
-      lastMsg = "max " + MAX_N;
-      hud();
-      return;
-    }
+    if (!id) { lastMsg = "max " + MAX_N; hud(); return; }
     rebuildLayout();
     fillNodeSelect(id);
-    flash[id] = { c: COL.pkt, t: 16 };
-    lastMsg = "+ " + id + " (N=" + cluster.live().length + ")";
+    flash[id] = { c: C.gsp, t: 18 };
+    lastMsg = "+ " + id;
     hud();
   };
-
   $("b-sub").onclick = () => {
     if (busy) return;
     const id = cluster.removeLast();
-    if (!id) {
-      lastMsg = "min " + MIN_N;
-      hud();
-      return;
-    }
+    if (!id) { lastMsg = "min " + MIN_N; hud(); return; }
     rebuildLayout();
     fillNodeSelect();
-    lastMsg = "− " + id + " (N=" + cluster.live().length + ")";
+    lastMsg = "- " + id;
     hud();
   };
-
   $("b-part").onclick = () => {
     if (busy) return;
     const id = targetId();
@@ -795,12 +996,7 @@
   $("b-kill").onclick = () => {
     if (busy) return;
     const id = targetId();
-    if (!cluster.kill(id)) {
-      lastMsg = id + " gone";
-      hud();
-      return;
-    }
-    flash[id] = { c: COL.cut, t: 14 };
+    if (!cluster.kill(id)) { lastMsg = "gone"; hud(); return; }
     rebuildLayout();
     fillNodeSelect();
     lastMsg = "kill " + id;
@@ -815,10 +1011,7 @@
   $("b-reset").onclick = () => {
     if (!busy) reset(cluster.live().length, DEMO_SEED ^ (Date.now() & 0xfff));
   };
-  $("sel-limit").onchange = () => {
-    cluster.setLimit(limitVal());
-    hud();
-  };
+  $("sel-limit").onchange = () => { cluster.setLimit(limitVal()); hud(); };
   $("b-run").onclick = () => {
     if (busy) return;
     running = !running;
@@ -827,7 +1020,7 @@
   };
 
   async function sleep(ms) {
-    return new Promise((r) => setTimeout(r, reduceMotion ? Math.min(ms, 25) : ms));
+    return new Promise((r) => setTimeout(r, reduceMotion ? Math.min(ms, 30) : ms));
   }
 
   $("b-demo").onclick = async () => {
@@ -836,74 +1029,76 @@
     running = false;
     $("b-run").classList.remove("on");
     $("b-run").textContent = "run";
-    fillNodeSelect();
     $("b-demo").disabled = true;
     $("ck-tick").checked = true;
+    fillNodeSelect();
 
-    // always 3-node demo for fair SPEC compare
     reset(3, DEMO_SEED);
-    lastMsg = "demo mesh…";
+    lastMsg = "demo mesh";
     hud();
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
+      // sync path for demo speed/reliability
       const d = cluster.request(id);
-      flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 8 };
+      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
+      const u = userSlot(i % 4);
+      const gw = gwPos(id);
+      if (gw) {
+        packets.push({
+          kind: "req", x: u.x + 6, y: u.y + 4,
+          tx: gw.x + 8, ty: gw.y + 12,
+          life: 0, max: 6,
+        });
+      }
       doTick();
-      await sleep(50);
+      await sleep(70);
     }
     meshScore = cluster.oracle;
     lastMsg = "mesh=" + meshScore;
     hud();
-    await sleep(350);
+    await sleep(400);
 
     cluster = new Cluster(idsN(3), limitVal(), DEMO_SEED);
     rebuildLayout();
     fillNodeSelect("n3");
     packets = [];
     cluster.partition("n3");
-    lastMsg = "demo part…";
+    lastMsg = "demo part";
     hud();
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
       const d = cluster.request(id);
-      flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 8 };
+      flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
       doTick();
-      await sleep(50);
+      await sleep(70);
     }
     partScore = cluster.oracle;
     lastMsg = partScore > meshScore
       ? "OK part " + partScore + " > mesh " + meshScore
       : "FAIL part " + partScore + " <= mesh " + meshScore;
     hud();
-
     busy = false;
     $("b-demo").disabled = false;
     fillNodeSelect();
   };
 
   let acc = 0, prev = performance.now();
-  function loop(now) {
-    const dt = now - prev;
-    prev = now;
+  function loop(t) {
+    const dt = t - prev;
+    prev = t;
     if (running && !busy) {
       acc += dt;
-      // slightly slower auto-load when huge so UI stays readable
-      const gap = 180 + cluster.live().length * 8;
+      const gap = 260 + cluster.live().length * 10;
       if (acc > gap) {
         acc = 0;
-        const id = nextLive();
-        if (id) doRequest(id);
+        // don't pile up if many pending
+        if (pendingArrivals.length < 6) {
+          const id = nextLive();
+          if (id) doRequest(id);
+        }
       }
     }
     requestAnimationFrame(loop);
-  }
-
-  if (window.gsap && !reduceMotion) {
-    document.querySelectorAll("button").forEach((b) => {
-      b.addEventListener("click", () => {
-        gsap.fromTo(b, { scale: 0.96 }, { scale: 1, duration: 0.1, ease: "power2.out" });
-      });
-    });
   }
 
   reset(3, DEMO_SEED);
