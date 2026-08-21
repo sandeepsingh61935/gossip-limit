@@ -1,5 +1,5 @@
 import type { NodeId, UserId } from "./types.js";
-import { createRng } from "./types.js";
+import { LoadBalancer, type LbPolicy } from "./load-balancer.js";
 
 /** One admit attempt shared by both limiters for fair compare. */
 export interface LoadEvent {
@@ -16,9 +16,10 @@ export interface ScheduleOptions {
   userId?: UserId;
   /** multi = u1..uN rotating */
   users?: UserId[];
-  /** rr | random */
-  route?: "rr" | "random";
+  /** rr | random | sticky — via LoadBalancer */
+  route?: LbPolicy;
   seed?: number;
+  loadBalancer?: LoadBalancer;
 }
 
 /** Deterministic shared event list — identical inputs to gossip and central. */
@@ -28,17 +29,17 @@ export function buildLoadSchedule(opts: ScheduleOptions): LoadEvent[] {
   const users = opts.users?.length
     ? opts.users
     : [opts.userId ?? "u1"];
-  const route = opts.route ?? "rr";
-  const rng = createRng(opts.seed ?? 0x90551b);
+  const lb =
+    opts.loadBalancer ??
+    new LoadBalancer({
+      nodes,
+      policy: opts.route ?? "rr",
+      seed: opts.seed ?? 0x90551b,
+    });
   const events: LoadEvent[] = [];
   for (let t = 0; t < opts.requests; t++) {
     const userId = users[t % users.length]!;
-    let nodeId: NodeId;
-    if (route === "random") {
-      nodeId = nodes[Math.floor(rng() * nodes.length)]!;
-    } else {
-      nodeId = nodes[t % nodes.length]!;
-    }
+    const { nodeId } = lb.pick(userId, nodes);
     events.push({ t, userId, nodeId });
   }
   return events;

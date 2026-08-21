@@ -252,9 +252,11 @@
       const e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
   }
 
-  // Nodes clustered LEFT; Redis parked far RIGHT for clear separation
-  const LAY = { n1:{x:42,y:55}, n2:{x:88,y:55}, n3:{x:65,y:22} };
-  const REDIS = { x: 160, y: 38 };
+  // users → LB → edge cluster → (gossip peers | Redis far right)
+  const USER_X = 4;
+  const LB = { x: 28, y: 48 };
+  const LAY = { n1:{x:70,y:55}, n2:{x:110,y:55}, n3:{x:90,y:20} };
+  const REDIS = { x: 165, y: 40 };
 
   let snap = null;
   let packets = [];
@@ -273,7 +275,7 @@
   function drawUserRow(g, users) {
     const list = (users||[]).filter(u => u.slot >= 0).slice(0, 8);
     list.forEach((u, i) => {
-      const x = 4, y = 14 + i * 11;
+      const x = USER_X, y = 14 + i * 11;
       const lit = (userLit.get(u.userId)||0) > 0;
       let col = COL.user;
       if (u.status === "at_limit" || u.status === "cool") col = COL.deny;
@@ -285,6 +287,15 @@
         blit(g, (u.coolMs/1000).toFixed(1), x+22, y, COL.near);
       }
     });
+  }
+
+  function drawLB(g, policy) {
+    rect(g, LB.x, LB.y, 22, 22, COL.panel);
+    rect(g, LB.x+1, LB.y+1, 20, 6, "#c0b0e0");
+    blit(g, "LB", LB.x+5, LB.y+2, COL.panel);
+    const tag = policy === "rr" ? "RR" : policy === "sticky" ? "ST" : "RND";
+    blit(g, tag, LB.x+4, LB.y+10, COL.ink);
+    blit(g, "bal", LB.x+3, LB.y+24, COL.dim);
   }
 
   function drawGw(g, id, pos, fl, local, lim, accent) {
@@ -316,10 +327,21 @@
     blit(g,"GOSSIP MESH",4,3,COL.gsp);
     const users = snap?.users || [];
     drawUserRow(g, users);
+    const pol = snap?.lb?.policy || "random";
+    drawLB(g, pol);
+    // users → LB spine
+    line(g, USER_X+18, 50, LB.x, LB.y+10, COL.req, true);
+    blit(g, ">", LB.x-6, LB.y+6, COL.req);
     const lim = snap?.limit ?? 10;
     const live = new Set(snap?.gossip?.status?.liveNodes || ["n1","n2","n3"]);
     const iso = snap?.gossip?.status?.isolated;
-    // edges
+    // LB → each edge
+    for (const id of ["n1","n2","n3"]) {
+      if (!live.has(id)) continue;
+      const pos = LAY[id];
+      line(g, LB.x+22, LB.y+10, pos.x, pos.y+8, "#5a4a30", false);
+    }
+    // edges mesh
     for (const [a,b] of [["n1","n2"],["n2","n3"],["n3","n1"]]) {
       if (!live.has(a)||!live.has(b)) continue;
       const pa=LAY[a], pb=LAY[b];
@@ -360,22 +382,24 @@
     blit(g, be==="redis" ? "REDIS LIVE" : "MEMORY", 4, 3, be==="redis"?COL.allow:COL.near);
     const users = snap?.users || [];
     drawUserRow(g, users);
+    const pol = snap?.lb?.policy || "random";
+    drawLB(g, pol);
+    line(g, USER_X+18, 50, LB.x, LB.y+10, COL.req, true);
+    blit(g, ">", LB.x-6, LB.y+6, COL.req);
     const lim = snap?.limit ?? 10;
     const up = snap?.storeUp !== false;
     let sum = 0;
     for (const u of users) sum += u.count;
-    // node cluster (left) — dashed links into Redis (right, separated)
+    // LB → edges → Redis (right). Quota decision is at Redis, not on edge.
     for (const id of ["n1","n2","n3"]) {
       const pos = LAY[id];
+      line(g, LB.x+22, LB.y+10, pos.x, pos.y+8, "#5a4a30", false);
       drawGw(g, id, pos, flashC[id]?.c, 0, lim, COL.central);
-      // elbow: node → mid rail → redis
-      const midX = 130;
-      line(g, pos.x+22, pos.y+8, midX, pos.y+8, up?"#6a5a30":COL.store, false);
-      line(g, midX, pos.y+8, midX, REDIS.y+12, up?"#6a5a30":COL.store, false);
-      line(g, midX, REDIS.y+12, REDIS.x, REDIS.y+12, up?COL.central:COL.store, true);
+      line(g, pos.x+22, pos.y+8, REDIS.x, REDIS.y+12, up?COL.central:COL.store, true);
     }
-    blit(g, "store", REDIS.x, REDIS.y-8, COL.dim);
+    blit(g, "INCR", REDIS.x, REDIS.y-8, COL.dim);
     drawRedis(g, up, sum, lim);
+    blit(g, "LB>edge>store", 70, BH-8, COL.dim);
     // flow arrows users->edge->redis implied by packets
     for (const p of packets) {
       if (p.pane!=="c") continue;
@@ -414,11 +438,17 @@
     const pos = LAY[e.nodeId] || LAY.n1;
     userLit.set(e.userId, 16);
     const uy = 16 + ((snap?.users?.find(u=>u.userId===e.userId)?.slot ?? 0) % 8) * 11;
-    spawn("g", {x:10,y:uy}, {x:pos.x,y:pos.y+6}, "req");
-    spawn("c", {x:10,y:uy}, {x:pos.x,y:pos.y+6}, "req");
+    // user → LB → edge (both panes)
+    spawn("g", {x:USER_X+8,y:uy}, {x:LB.x+8,y:LB.y+8}, "req");
+    spawn("c", {x:USER_X+8,y:uy}, {x:LB.x+8,y:LB.y+8}, "req");
     setTimeout(() => {
-      spawn("c", {x:pos.x+12,y:pos.y+6}, {x:REDIS.x+8,y:REDIS.y+10}, "req");
-    }, reduce?30:80);
+      spawn("g", {x:LB.x+18,y:LB.y+8}, {x:pos.x+4,y:pos.y+6}, "req");
+      spawn("c", {x:LB.x+18,y:LB.y+8}, {x:pos.x+4,y:pos.y+6}, "req");
+    }, reduce?25:70);
+    setTimeout(() => {
+      // central only: edge → Redis INCR
+      spawn("c", {x:pos.x+18,y:pos.y+6}, {x:REDIS.x+8,y:REDIS.y+10}, "req");
+    }, reduce?60:150);
     setTimeout(() => {
       flashG[e.nodeId] = { c: step.gossip.allowed?COL.allow:COL.deny, t: 12 };
       flashC[e.nodeId] = { c: step.central.allowed?COL.allow:COL.deny, t: 12 };
@@ -523,6 +553,11 @@
     $("d-da").className = "v" + ((s.delta?.allowed||0)>0 ? " hi" : " ok");
     $("d-do").textContent = String(s.delta?.overshoot ?? 0);
     $("d-u").textContent = String((s.users||[]).filter(u=>u.slot>=0).length);
+    // LB pick distribution in gossip status line
+    if (s.lb?.perNode) {
+      const parts = Object.entries(s.lb.perNode).map(([k,v]) => k+":"+v).join(" ");
+      $("g-st").title = "LB " + (s.lb.policy||"") + " " + parts;
+    }
 
     const ga = s.gossip?.allowed ?? 0, ca = s.central?.allowed ?? 0;
     $("g-a").textContent = String(ga);

@@ -1,6 +1,7 @@
 import type { NodeId, UserId } from "./types.js";
 import { createRng, type Rng } from "./types.js";
 import type { LoadEvent } from "./load-schedule.js";
+import { LoadBalancer, type LbPolicy } from "./load-balancer.js";
 
 const COOL_BASE = 400;
 const COOL_CAP = 2500;
@@ -32,7 +33,10 @@ export interface LiveSchedulerOptions {
   nodes: NodeId[];
   seed?: number;
   maxUsers?: number;
-  route?: "rr" | "random" | "sticky";
+  /** @deprecated use lbPolicy — forwarded to LoadBalancer */
+  route?: LbPolicy;
+  lbPolicy?: LbPolicy;
+  loadBalancer?: LoadBalancer;
 }
 
 function expMs(mean: number, rng: Rng): number {
@@ -46,29 +50,38 @@ function expMs(mean: number, rng: Rng): number {
 export class LiveScheduler {
   readonly nodes: NodeId[];
   readonly maxUsers: number;
-  readonly route: "rr" | "random" | "sticky";
+  readonly lb: LoadBalancer;
   private seed: number;
   private rng: Rng;
   private seq = 0;
   private t = 0;
-  private rr = 0;
   private nextJoinAt = 0;
   clients = new Map<UserId, LiveClient>();
 
   constructor(opts: LiveSchedulerOptions) {
     this.nodes = opts.nodes;
     this.maxUsers = opts.maxUsers ?? MAX_USERS;
-    this.route = opts.route ?? "random";
     this.seed = opts.seed ?? 0xa11ce;
     this.rng = createRng(this.seed);
+    this.lb =
+      opts.loadBalancer ??
+      new LoadBalancer({
+        nodes: opts.nodes,
+        policy: opts.lbPolicy ?? opts.route ?? "random",
+        seed: this.seed ^ 0x1b00,
+      });
+  }
+
+  get route(): LbPolicy {
+    return this.lb.getPolicy();
   }
 
   reset(now = Date.now()): void {
     this.seq = 0;
     this.t = 0;
-    this.rr = 0;
     this.clients.clear();
     this.rng = createRng((this.seed ^ (now & 0xffff)) >>> 0);
+    this.lb.resetStats();
     this.nextJoinAt = now + 100;
     for (let i = 0; i < 3; i++) this.join(now);
   }
@@ -112,17 +125,10 @@ export class LiveScheduler {
     return { joined, left };
   }
 
+  /** Route via LoadBalancer (shared entry for gossip edges + central/Redis path). */
   pickNode(client: LiveClient, liveNodes: NodeId[]): NodeId {
-    const nodes = liveNodes.length ? liveNodes : this.nodes;
-    if (this.route === "rr") {
-      const id = nodes[this.rr % nodes.length]!;
-      this.rr++;
-      return id;
-    }
-    if (this.route === "sticky") {
-      return nodes[client.stickySalt % nodes.length]!;
-    }
-    return nodes[Math.floor(this.rng() * nodes.length)]!;
+    return this.lb.pick(client.userId, liveNodes.length ? liveNodes : this.nodes)
+      .nodeId;
   }
 
   /**

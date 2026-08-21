@@ -33,6 +33,7 @@ export interface LiveStepResult {
   gossip: Decision;
   central: Decision;
   churn: { joined: UserId[]; left: UserId[] };
+  lb?: { policy: string; total: number; perNode: Record<string, number> };
 }
 
 /**
@@ -129,10 +130,14 @@ export class LiveWorld {
         gNode = live[Math.floor(Math.random() * live.length)]!;
       }
 
+      // Same LB-chosen edge for both paths (fair compare).
+      // Gossip: admit on that node via estimate.
+      // Central: edge is entry only — quota is Redis/atomic store.
+      const edgeId = gNode;
       const gossip = await Promise.resolve(
-        this.engine.gossip.tryAllow(gNode, event.userId),
+        this.engine.gossip.tryAllow(edgeId, event.userId),
       );
-      const central = await this.engine.central.tryAllow(event.nodeId, event.userId);
+      const central = await this.engine.central.tryAllow(edgeId, event.userId);
 
       if (gossip.allowed) this.hit("gAllow");
       else this.hit("gDeny");
@@ -147,10 +152,11 @@ export class LiveWorld {
       );
 
       out.push({
-        event: { ...event, nodeId: gNode },
+        event: { ...event, nodeId: edgeId },
         gossip,
         central,
         churn,
+        lb: this.scheduler.lb.stats(),
       });
     }
     // one gossip round after the burst
@@ -266,6 +272,7 @@ export class LiveWorld {
       ...engSnap,
       live: true,
       running: this.running,
+      lb: this.scheduler.lb.stats(),
       users,
       rates: {
         reqPerSec: this.rate("req"),

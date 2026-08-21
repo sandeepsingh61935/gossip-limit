@@ -26,8 +26,10 @@
 | **Fail-closed** | When store is down, deny admits (default central policy) |
 | **Fail-open** | When store is down, allow without recording (optional; availability over exactness) |
 | **LoadEvent** | Shared compare input: `(t, userId, nodeId)` — same stream to both limiters |
+| **LoadBalancer** | Routes client → edge node (`rr` / `random` / `sticky`); holds **no** quota state |
+| **Edge** | Gateway that receives LB traffic; gossip admits locally; central only forwards count to store |
 | **Dual-pane compare** | Left gossip / right central; identical LoadEvents; separate meters + Δ |
-| **EventScheduler** | Owns the shared LoadEvent stream for fair compare (target: server-side) |
+| **EventScheduler** | Owns the shared LoadEvent stream for fair compare (server-side live) |
 
 ## Architecture vocabulary (seams)
 

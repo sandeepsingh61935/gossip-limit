@@ -13,6 +13,8 @@ export { buildLoadSchedule } from "./load-schedule.js";
 export type { LoadEvent, ScheduleOptions } from "./load-schedule.js";
 export { TwinEngine } from "./twin-engine.js";
 export type { TwinConfig, TwinRunSummary, TwinStepResult } from "./twin-engine.js";
+export { LoadBalancer } from "./load-balancer.js";
+export type { LbPolicy, LbPick, LoadBalancerOptions } from "./load-balancer.js";
 export { LiveScheduler } from "./live-scheduler.js";
 export type { LiveClient, UserLimitStatus } from "./live-scheduler.js";
 export { LiveWorld } from "./live-world.js";
