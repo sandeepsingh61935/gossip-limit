@@ -154,6 +154,13 @@
     <button type="button" id="b-reset">reset</button>
     <span class="sep"></span>
     <label class="chk"><input type="checkbox" id="ck-tick" checked /> tick/req</label>
+    <label class="chk">route
+      <select id="sel-route" title="how clients pick a gateway">
+        <option value="random" selected>random</option>
+        <option value="sticky">sticky</option>
+        <option value="rr">round-robin</option>
+      </select>
+    </label>
     <label class="chk">limit
       <select id="sel-limit">
         <option>5</option>
@@ -173,7 +180,8 @@
       <span class="g"><b>■</b> gossip</span>
       <span class="a"><b>■</b> allow</span>
       <span class="d"><b>■</b> deny</span>
-      <span>bars: local / estimate</span>
+    <span>bars: local/est for active user</span>
+      <span>route: random by default</span>
     </div>
   </div>
 
@@ -194,14 +202,26 @@
   "use strict";
 
   /* ── domain (cluster semantics) ─────────────────────────── */
-  const USER = "u1";
   const FANOUT = 2;
   const TTL = 3;
   const DEMO_SEED = 0x90551b;
   const DEMO_N = 30;
   const MIN_N = 1;
   const MAX_N = 16;
+  const CLIENT_N = 5; // concurrent clients
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** Clients: independent actors, each with own userId quota key. */
+  const CLIENTS = Array.from({ length: CLIENT_N }, (_, i) => ({
+    id: "c" + (i + 1),
+    userId: "u" + (i + 1),
+    // sticky home gateway index (recomputed against live set)
+    stickySalt: (i * 17 + 3) | 0,
+    // next fire time offset when running (ms, jittered)
+    nextFire: 0,
+    rateMs: 280 + i * 70, // different mean rates
+    lit: 0,
+  }));
 
   function makeRng(seed) {
     let t = seed >>> 0;
@@ -235,14 +255,14 @@
     isFresh(s) {
       return s.windowStart === this.windowStart && this.currentTick - s.receivedTick < TTL;
     }
-    estimate(u = USER) {
+    estimate(u) {
       let tot = this.local.get(u) ?? 0;
       for (const s of this.peerViews.values()) {
         if (this.isFresh(s)) tot += s.counts.get(u) ?? 0;
       }
       return tot;
     }
-    tryAllow(u = USER) {
+    tryAllow(u) {
       const estimate = this.estimate(u);
       const local = this.local.get(u) ?? 0;
       if (estimate < this.limit) {
@@ -273,7 +293,13 @@
         if (s.windowStart !== this.windowStart) this.peerViews.delete(k);
       }
     }
-    getLocal(u = USER) { return this.local.get(u) ?? 0; }
+    getLocal(u) { return this.local.get(u) ?? 0; }
+    /** Sum of all local admits across users (for fleet HUD). */
+    localSum() {
+      let s = 0;
+      for (const v of this.local.values()) s += v;
+      return s;
+    }
   }
 
   class Cluster {
@@ -315,10 +341,10 @@
       }
       return c.slice(0, FANOUT);
     }
-    request(id) {
+    request(id, userId) {
       const n = this.nodes.get(id);
       if (!n) throw new Error("dead " + id);
-      return n.tryAllow(USER);
+      return n.tryAllow(userId);
     }
     tick() {
       this.currentTick++;
@@ -330,7 +356,9 @@
         for (const p of this.pickPeers(n.id)) {
           if (!this.canDeliver(n.id, p)) continue;
           this.nodes.get(p).ingest(msg, t);
-          del.push({ from: n.id, to: p, n: msg.counts.get(USER) ?? 0 });
+          let weight = 0;
+          for (const v of msg.counts.values()) weight += v;
+          del.push({ from: n.id, to: p, n: weight });
         }
       }
       return del;
@@ -523,7 +551,7 @@
 
   let cluster = new Cluster(idsN(3), 10, DEMO_SEED);
   let layout = {}; // gateway positions
-  let rr = 0;
+  let rrCursor = 0; // only for explicit rr route mode
   let running = false;
   let busy = false;
   let lastMsg = "—";
@@ -532,10 +560,36 @@
   let shake = 0;
   let meshScore = null;
   let partScore = null;
-  let userPulse = 0;
+  /** userId shown on gateway bars (last request's user) */
+  let focusUser = CLIENTS[0].userId;
+  let loadRng = makeRng(0xA11ce);
 
   const $ = (id) => document.getElementById(id);
   function limitVal() { return Number($("sel-limit").value); }
+  function routeMode() { return $("sel-route").value || "random"; }
+
+  function pickClient() {
+    // weighted-ish: random client (uneven traffic)
+    return CLIENTS[(loadRng() * CLIENTS.length) | 0];
+  }
+
+  function pickGateway(client) {
+    const live = cluster.live();
+    if (!live.length) return null;
+    const mode = routeMode();
+    if (mode === "rr") {
+      const id = live[rrCursor % live.length];
+      rrCursor++;
+      return id;
+    }
+    if (mode === "sticky") {
+      // stable mapping client → gateway (session affinity)
+      const sorted = live.slice().sort((a, b) => numOf(a) - numOf(b));
+      return sorted[client.stickySalt % sorted.length];
+    }
+    // random anycast / LB without affinity
+    return live[(loadRng() * live.length) | 0];
+  }
 
   function rebuildLayout() {
     const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
@@ -591,97 +645,111 @@
     running = false;
     $("b-run").classList.remove("on");
     $("b-run").textContent = "run";
-    rr = 0;
+    rrCursor = 0;
     packets = [];
     flash = {};
     meshScore = partScore = null;
+    pendingArrivals.length = 0;
+    loadRng = makeRng((seed ?? DEMO_SEED) ^ 0xC1e);
+    const t0 = performance.now();
+    for (const c of CLIENTS) {
+      c.lit = 0;
+      // stagger first fire so they don't lock-step
+      c.nextFire = t0 + loadRng() * c.rateMs;
+    }
     const fallback = 3;
     const count = Math.max(MIN_N, Math.min(MAX_N, n ?? fallback));
     cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
     rebuildLayout();
     fillNodeSelect();
-    lastMsg = "reset x" + count;
+    focusUser = CLIENTS[0].userId;
+    lastMsg = "reset x" + count + " route=" + routeMode();
     hud();
   }
 
   function hud() {
     const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const u = focusUser;
     $("f-n").textContent = live.length + "/" + MAX_N;
     $("f-or").textContent = String(cluster.oracle);
     const ov = Math.max(0, cluster.oracle - cluster.limit);
     $("f-ov").textContent = String(ov);
     $("f-ov").className = "v" + (ov > 0 ? " warn" : "");
     $("f-tk").textContent = String(cluster.currentTick);
-    $("f-md").textContent = cluster.isolated ? "cut " + cluster.isolated : "full";
+    $("f-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
     $("f-md").className = "v" + (cluster.isolated ? " warn" : " ok");
     $("f-ed").textContent = String(cluster.edgeCount());
+    // per focus user (quota key) + total admits on node
     if (live.length <= 6) {
-      $("f-lo").textContent = live.map((id) => id.slice(1) + ":" + cluster.nodes.get(id).getLocal()).join(" ");
-      $("f-es").textContent = live.map((id) => id.slice(1) + "=" + cluster.nodes.get(id).estimate()).join(" ");
+      $("f-lo").textContent = u + " " + live.map((id) => id.slice(1) + ":" + cluster.nodes.get(id).getLocal(u)).join(" ");
+      $("f-es").textContent = live.map((id) => id.slice(1) + "=" + cluster.nodes.get(id).estimate(u)).join(" ");
     } else {
-      const locs = live.map((id) => cluster.nodes.get(id).getLocal());
-      const ests = live.map((id) => cluster.nodes.get(id).estimate());
+      const locs = live.map((id) => cluster.nodes.get(id).getLocal(u));
+      const ests = live.map((id) => cluster.nodes.get(id).estimate(u));
       const sum = (a) => a.reduce((x, y) => x + y, 0);
-      $("f-lo").textContent = "sum " + sum(locs);
+      $("f-lo").textContent = u + " sum " + sum(locs);
       $("f-es").textContent = "sum " + sum(ests);
     }
     $("f-ls").textContent = lastMsg;
   }
 
-  function nextLive() {
-    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
-    if (!live.length) return null;
-    const id = live[rr % live.length];
-    rr++;
-    return id;
-  }
-
-  /** Full path: user → LB → gateway tryAllow → optional tick gossip */
-  function doRequest(id, opts) {
+  /**
+   * Emit one client request into the fleet.
+   * @param {object} [opts]
+   * @param {string} [opts.gwId] force gateway (click on node)
+   * @param {object} [opts.client] force client
+   */
+  function fireRequest(opts) {
     opts = opts || {};
-    if (!cluster.nodes.has(id)) {
-      lastMsg = id + " dead";
+    const client = opts.client || pickClient();
+    const id = opts.gwId || pickGateway(client);
+    if (!id || !cluster.nodes.has(id)) {
+      lastMsg = "no live gw";
       hud();
       return null;
     }
-    const fromUser = opts.userIndex ?? (rr % 4);
-    const u = userSlot(fromUser);
-    const lb = { x: ZONE.lbX + 10, y: 110 };
+    focusUser = client.userId;
+    client.lit = 14;
+    const u = userSlot(CLIENTS.indexOf(client));
+    const lb = { x: ZONE.lbX + 10, y: 110 + ((client.stickySalt % 5) - 2) * 3 };
     const gw = gwPos(id);
     if (!gw) return null;
 
-    // phase 1: user → LB (visual only)
+    // jitter transit time (not lock-step)
+    const hop1 = (reduceMotion ? 50 : 120) + loadRng() * (reduceMotion ? 40 : 140);
+    const hop2 = (reduceMotion ? 40 : 100) + loadRng() * (reduceMotion ? 40 : 120);
+
     packets.push({
       kind: "req",
       x: u.x + 6, y: u.y + 4,
       tx: lb.x, ty: lb.y,
-      life: 0, max: reduceMotion ? 4 : 8,
+      life: 0, max: Math.max(4, hop1 / 20),
       phase: 1,
       gwId: id,
-      fromUser,
     });
-    // decision deferred until packet arrives — queue work
     pendingArrivals.push({
-      at: performance.now() + (reduceMotion ? 90 : 220),
+      at: performance.now() + hop1,
       id,
+      userId: client.userId,
+      clientId: client.id,
+      hop2,
       viaLb: true,
     });
-    userPulse = 10;
-    lastMsg = "req -> " + id;
+    lastMsg = client.id + "/" + client.userId + " -> " + id;
     hud();
     return true;
   }
 
   const pendingArrivals = [];
 
-  function completeRequest(id) {
+  function completeRequest(id, userId) {
     if (!cluster.nodes.has(id)) return;
-    const d = cluster.request(id);
+    const d = cluster.request(id, userId);
+    focusUser = userId;
     const gw = gwPos(id);
     flash[id] = { c: d.allowed ? C.allow : C.deny, t: 16 };
     if (d.allowed) shake = 3;
 
-    // decision spark at gateway
     if (gw) {
       packets.push({
         kind: "dec",
@@ -692,7 +760,8 @@
       });
     }
 
-    lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " E" + d.estimate + " L" + d.local;
+    lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " " + userId + " E" + d.estimate + " L" + d.local;
+    // gossip on its own cadence when many concurrent reqs — still honor tick/req
     if ($("ck-tick").checked) doTick();
     else hud();
   }
@@ -726,7 +795,8 @@
   }
 
   function userSlot(i) {
-    return { x: ZONE.userX, y: 48 + i * 36 };
+    // 5 clients packed in left rail
+    return { x: ZONE.userX, y: 40 + i * 32 };
   }
 
   function drawLB(x, y) {
@@ -826,7 +896,7 @@
     rect(87, 0, 2, BH, C.line);
     // floor
     rect(0, BH - 16, BW, 16, "#0a0810");
-    blit("fanout " + FANOUT + "  ttl " + TTL + "  user " + USER, 4, BH - 11, C.dim, 1);
+    blit("fanout " + FANOUT + " ttl " + TTL + " focus " + focusUser + " " + routeMode(), 4, BH - 11, C.dim, 1);
   }
 
   function frame(now) {
@@ -835,23 +905,25 @@
     while (pendingArrivals.length && pendingArrivals[0].at <= now) {
       const p = pendingArrivals.shift();
       if (p.decide) {
-        completeRequest(p.id);
+        completeRequest(p.id, p.userId);
         continue;
       }
-      const lb = { x: ZONE.lbX + 14, y: 118 };
+      const lb = { x: ZONE.lbX + 14, y: 110 };
       const gw = gwPos(p.id);
       if (!gw) continue;
+      const hop2 = p.hop2 || 120;
       packets.push({
         kind: "req",
         x: lb.x, y: lb.y,
         tx: gw.x + 8, ty: gw.y + 12,
-        life: 0, max: reduceMotion ? 4 : 8,
+        life: 0, max: Math.max(4, hop2 / 20),
         phase: 2,
         gwId: p.id,
       });
       pendingArrivals.push({
-        at: now + (reduceMotion ? 80 : 180),
+        at: now + hop2,
         id: p.id,
+        userId: p.userId,
         decide: true,
       });
     }
@@ -872,16 +944,18 @@
       if (flash[id].t <= 0) delete flash[id];
     }
     if (shake > 0) shake--;
-    if (userPulse > 0) userPulse--;
+    for (const c of CLIENTS) if (c.lit > 0) c.lit--;
 
     drawBg();
     drawZoneLabels();
 
-    // users
-    for (let i = 0; i < 4; i++) {
+    // clients (independent users)
+    for (let i = 0; i < CLIENTS.length; i++) {
+      const c = CLIENTS[i];
       const u = userSlot(i);
-      drawUser(u.x, u.y, userPulse > 0 && (i === (rr % 4)));
-      blit("u1", u.x + 16, u.y + 6, C.dim, 1);
+      drawUser(u.x, u.y, c.lit > 0);
+      blit(c.userId, u.x + 16, u.y + 4, C.dim, 1);
+      blit(c.id, u.x + 16, u.y + 12, C.dim, 1);
     }
 
     // LB
@@ -895,7 +969,7 @@
       if (!p) continue;
       const n = cluster.nodes.get(id);
       drawGateway(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
-      drawBars(p.x, p.y, n.getLocal(), n.estimate(), cluster.limit);
+      drawBars(p.x, p.y, n.getLocal(focusUser), n.estimate(focusUser), cluster.limit);
     }
 
     // packets on top
@@ -932,23 +1006,30 @@
     requestAnimationFrame(frame);
   }
 
-  /* hit-test gateways */
+  /* hit-test */
   canvas.addEventListener("click", (ev) => {
     if (busy) return;
     const r = canvas.getBoundingClientRect();
     const x = (ev.clientX - r.left) * (BW / r.width);
     const y = (ev.clientY - r.top) * (BH / r.height);
-    // click user row → request next RR
+    // click a specific client
     if (x < 88) {
-      const id = nextLive();
-      if (id) doRequest(id);
+      for (let i = 0; i < CLIENTS.length; i++) {
+        const u = userSlot(i);
+        if (y >= u.y && y <= u.y + 22) {
+          fireRequest({ client: CLIENTS[i] });
+          return;
+        }
+      }
+      fireRequest({});
       return;
     }
+    // click gateway → that node, random client
     for (const id of cluster.live()) {
       const p = gwPos(id);
       if (p && x >= p.x && x <= p.x + 32 && y >= p.y && y <= p.y + 42) {
         $("node-sel").value = id;
-        doRequest(id);
+        fireRequest({ gwId: id });
         return;
       }
     }
@@ -957,8 +1038,11 @@
   /* controls */
   $("b-req").onclick = () => {
     if (busy) return;
-    const id = nextLive();
-    if (id) doRequest(id);
+    fireRequest({});
+  };
+  $("sel-route").onchange = () => {
+    lastMsg = "route=" + routeMode();
+    hud();
   };
   $("b-tick").onclick = () => { if (!busy) doTick(); };
   $("b-add").onclick = () => {
@@ -1036,12 +1120,15 @@
     reset(3, DEMO_SEED);
     lastMsg = "demo mesh";
     hud();
+    // SPEC demo keeps fixed RR load for mesh vs partition compare
+    $("sel-route").value = "rr";
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
-      // sync path for demo speed/reliability
-      const d = cluster.request(id);
+      const userId = "u1"; // single quota key for fair overshoot table
+      focusUser = userId;
+      const d = cluster.request(id, userId);
       flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
-      const u = userSlot(i % 4);
+      const u = userSlot(0);
       const gw = gwPos(id);
       if (gw) {
         packets.push({
@@ -1067,7 +1154,8 @@
     hud();
     for (let i = 0; i < DEMO_N; i++) {
       const id = "n" + ((i % 3) + 1);
-      const d = cluster.request(id);
+      const d = cluster.request(id, "u1");
+      focusUser = "u1";
       flash[id] = { c: d.allowed ? C.allow : C.deny, t: 10 };
       doTick();
       await sleep(70);
@@ -1082,19 +1170,26 @@
     fillNodeSelect();
   };
 
-  let acc = 0, prev = performance.now();
+  let prev = performance.now();
+  let gossipAcc = 0;
   function loop(t) {
     const dt = t - prev;
     prev = t;
     if (running && !busy) {
-      acc += dt;
-      const gap = 260 + cluster.live().length * 10;
-      if (acc > gap) {
-        acc = 0;
-        // don't pile up if many pending
-        if (pendingArrivals.length < 6) {
-          const id = nextLive();
-          if (id) doRequest(id);
+      // each client fires on its own timer + jitter (not global RR)
+      for (const c of CLIENTS) {
+        if (t < c.nextFire) continue;
+        if (pendingArrivals.length > 14) break;
+        fireRequest({ client: c });
+        // exponential-ish spacing: rateMs * (0.5 .. 1.5)
+        c.nextFire = t + c.rateMs * (0.5 + loadRng());
+      }
+      // background gossip even if tick/req off — mesh keeps exchanging
+      if (!$("ck-tick").checked) {
+        gossipAcc += dt;
+        if (gossipAcc > 400) {
+          gossipAcc = 0;
+          doTick();
         }
       }
     }
