@@ -1,0 +1,237 @@
+import { TwinEngine } from "./twin-engine.js";
+import { LiveScheduler, type UserLimitStatus } from "./live-scheduler.js";
+import type { CounterStore } from "./store.js";
+import { MemoryCounterStore } from "./memory-store.js";
+import type { Decision, NodeId, UserId } from "./types.js";
+
+export interface RateBucket {
+  t: number;
+  kind: "req" | "gAllow" | "gDeny" | "cAllow" | "cDeny" | "gsp";
+}
+
+export interface UserRow {
+  userId: UserId;
+  clientId: string;
+  slot: number;
+  count: number;
+  limit: number;
+  remaining: number;
+  ratio: number;
+  status: UserLimitStatus;
+  coolMs: number;
+  gossipLocals: Record<NodeId, number>;
+  gossipEstimates: Record<NodeId, number>;
+}
+
+export interface LiveStepResult {
+  event: { t: number; userId: UserId; nodeId: NodeId };
+  gossip: Decision;
+  central: Decision;
+  churn: { joined: UserId[]; left: UserId[] };
+}
+
+/**
+ * Live multi-user world: shared scheduler → TwinEngine (gossip + central).
+ */
+export class LiveWorld {
+  engine: TwinEngine;
+  readonly scheduler: LiveScheduler;
+  readonly store: CounterStore;
+  private readonly limitVal: number;
+  private readonly seed: number;
+  private buckets: RateBucket[] = [];
+  private running = false;
+
+  constructor(opts?: { store?: CounterStore; limit?: number; seed?: number }) {
+    this.store = opts?.store ?? new MemoryCounterStore();
+    this.limitVal = opts?.limit ?? 10;
+    this.seed = opts?.seed ?? 0x90551b;
+    this.engine = new TwinEngine({
+      store: this.store,
+      limit: this.limitVal,
+      seed: this.seed,
+      tickEachRequest: true,
+    });
+    this.scheduler = new LiveScheduler({
+      nodes: [...this.engine.nodes],
+      seed: this.seed ^ 0x1111,
+      route: "random",
+    });
+    this.scheduler.reset(Date.now());
+  }
+
+  get limit(): number {
+    return this.limitVal;
+  }
+
+  get backend(): "memory" | "redis" {
+    return this.store.backend;
+  }
+
+  isRunning(): boolean {
+    return this.running;
+  }
+
+  setRunning(v: boolean): void {
+    this.running = v;
+  }
+
+  async reset(isolate?: string | null): Promise<void> {
+    await this.store.reset();
+    this.store.setUp(true);
+    this.engine = new TwinEngine({
+      store: this.store,
+      limit: this.limitVal,
+      seed: this.seed,
+      tickEachRequest: true,
+      gossipIsolate: isolate ?? null,
+    });
+    this.scheduler.reset(Date.now());
+    this.buckets = [];
+    this.running = false;
+  }
+
+  private hit(kind: RateBucket["kind"]): void {
+    this.buckets.push({ t: Date.now(), kind });
+    const cut = Date.now() - 1200;
+    while (this.buckets.length && this.buckets[0]!.t < cut) this.buckets.shift();
+  }
+
+  rate(kind: RateBucket["kind"]): number {
+    const cut = Date.now() - 1000;
+    return this.buckets.filter((b) => b.t >= cut && b.kind === kind).length;
+  }
+
+  async liveTick(now = Date.now()): Promise<LiveStepResult | null> {
+    const churn = this.scheduler.stepChurn(now);
+    const live = this.engine.cluster.status().liveNodes;
+    const event = this.scheduler.pollRequest(now, live);
+    if (!event) return null;
+
+    this.hit("req");
+
+    let gNode = event.nodeId;
+    if (!this.engine.cluster.getNode(gNode)) {
+      if (!live.length) return null;
+      gNode = live[event.t % live.length]!;
+    }
+
+    const gossip = await Promise.resolve(
+      this.engine.gossip.tryAllow(gNode, event.userId),
+    );
+    const central = await this.engine.central.tryAllow(event.nodeId, event.userId);
+    this.engine.cluster.tick();
+    this.hit("gsp");
+
+    if (gossip.allowed) this.hit("gAllow");
+    else this.hit("gDeny");
+    if (central.allowed) this.hit("cAllow");
+    else this.hit("cDeny");
+
+    // cool-off from central deny (and store-down) — shared client behavior
+    this.scheduler.onDecision(event.userId, central.allowed, now);
+
+    return {
+      event: { ...event, nodeId: gNode },
+      gossip,
+      central,
+      churn,
+    };
+  }
+
+  private userStatus(
+    _userId: UserId,
+    count: number,
+    coolUntil: number,
+    now: number,
+  ): UserLimitStatus {
+    if (!this.store.isUp()) return "blocked_store";
+    if (coolUntil > now) return "cool";
+    if (count >= this.limit) return "at_limit";
+    if (count / this.limit >= 0.8) return "near";
+    return "ok";
+  }
+
+  async snapshot() {
+    const now = Date.now();
+    const engSnap = await this.engine.snapshot();
+    const counts = engSnap.central.counts;
+    const clients = this.scheduler.listClients();
+    const users: UserRow[] = [];
+
+    for (const c of clients) {
+      const count = counts[c.userId] ?? 0;
+      const gossipLocals: Record<string, number> = {};
+      const gossipEstimates: Record<string, number> = {};
+      for (const n of engSnap.gossip.status.nodes) {
+        gossipLocals[n.id] = n.local[c.userId] ?? 0;
+        // estimate approx from status peer views if present
+        let est = gossipLocals[n.id];
+        for (const [, pv] of Object.entries(n.peerViews)) {
+          if (pv.fresh) est += pv.counts[c.userId] ?? 0;
+        }
+        gossipEstimates[n.id] = est;
+      }
+      const status = this.userStatus(c.userId, count, c.coolUntil, now);
+      users.push({
+        userId: c.userId,
+        clientId: c.id,
+        slot: c.slot,
+        count,
+        limit: this.limit,
+        remaining: Math.max(0, this.limit - count),
+        ratio: count / this.limit,
+        status,
+        coolMs: Math.max(0, c.coolUntil - now),
+        gossipLocals,
+        gossipEstimates,
+      });
+    }
+
+    // include store users not in live clients (left but counts remain)
+    for (const uid of Object.keys(counts)) {
+      if (users.some((u) => u.userId === uid)) continue;
+      const count = counts[uid] ?? 0;
+      users.push({
+        userId: uid,
+        clientId: "—",
+        slot: -1,
+        count,
+        limit: this.limit,
+        remaining: Math.max(0, this.limit - count),
+        ratio: count / this.limit,
+        status: this.userStatus(uid, count, 0, now),
+        coolMs: 0,
+        gossipLocals: {},
+        gossipEstimates: {},
+      });
+    }
+
+    users.sort(
+      (a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10),
+    );
+
+    const ga = this.engine.gossip.getAllowedTotal();
+    const ca = this.engine.central.getAllowedTotal();
+
+    return {
+      ...engSnap,
+      live: true,
+      running: this.running,
+      users,
+      rates: {
+        reqPerSec: this.rate("req"),
+        gossipAllowPerSec: this.rate("gAllow"),
+        gossipDenyPerSec: this.rate("gDeny"),
+        centralAllowPerSec: this.rate("cAllow"),
+        centralDenyPerSec: this.rate("cDeny"),
+        gossipPerSec: this.rate("gsp"),
+      },
+      delta: {
+        allowed: ga - ca,
+        overshoot:
+          Math.max(0, ga - this.limit) - Math.max(0, ca - this.limit),
+      },
+    };
+  }
+}

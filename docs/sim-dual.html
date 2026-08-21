@@ -3,91 +3,126 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>gossip-limit — pixel twin</title>
+  <title>gossip-limit — live pixel twin</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Pixelify+Sans:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #14101c; --panel: #221c30; --ink: #f2e8dc; --dim: #9a8cac;
       --line: #4a3c5c; --g: #5fd0c0; --c: #e8b84a; --bad: #e07070;
-      --req: #ffc94a; --font: "IBM Plex Mono", monospace; --px: "Pixelify Sans", var(--font);
+      --near: #e8a838; --store: #c45c9a;
+      --font: "IBM Plex Mono", monospace; --px: "Pixelify Sans", var(--font);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 12px; }
-    body { display: grid; grid-template-rows: auto auto 1fr auto; height: 100dvh; overflow: hidden; }
+    body { display: grid; grid-template-rows: auto auto minmax(0,1fr) minmax(140px,32vh); height: 100dvh; overflow: hidden; }
     header {
       display: flex; flex-wrap: wrap; gap: .35rem .45rem; align-items: center;
-      padding: .45rem .7rem; background: var(--panel); border-bottom: 3px solid var(--line);
+      padding: .4rem .65rem; background: var(--panel); border-bottom: 3px solid var(--line);
     }
-    h1 { font-family: var(--px); font-size: 1.1rem; margin-right: .4rem; }
+    h1 { font-family: var(--px); font-size: 1.05rem; margin-right: .35rem; }
     h1 em { font-style: normal; color: var(--g); }
     button {
       font: inherit; font-weight: 600; color: var(--ink); background: #352844;
-      border: 3px solid var(--line); padding: .3rem .5rem; cursor: pointer;
+      border: 3px solid var(--line); padding: .28rem .48rem; cursor: pointer;
     }
     button:hover { border-color: var(--g); }
     button:disabled { opacity: .4; cursor: not-allowed; }
     button.on { border-color: var(--c); color: var(--c); }
-    .sep { width: 3px; height: 1.1rem; background: var(--line); }
+    .sep { width: 3px; height: 1.05rem; background: var(--line); }
     .badge { color: var(--dim); font-size: 11px; }
     .badge b { color: var(--ink); }
+    .badge.redis b { color: var(--g); }
+    .badge.mem b { color: var(--near); }
     #err { color: var(--bad); }
 
     .delta {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
       gap: 2px; background: var(--line); border-bottom: 3px solid var(--line);
     }
-    .delta > div { background: var(--panel); padding: .35rem .5rem; }
-    .delta .k { color: var(--dim); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
-    .delta .v { font-family: var(--px); font-size: 1.05rem; font-weight: 700; }
-    .delta .v.hi { color: var(--bad); }
-    .delta .v.ok { color: var(--g); }
-    .delta .v.gold { color: var(--c); }
+    .delta > div { background: var(--panel); padding: .3rem .45rem; }
+    .delta .k { color: var(--dim); font-size: 9px; text-transform: uppercase; }
+    .delta .v { font-family: var(--px); font-size: 1rem; font-weight: 700; }
+    .hi { color: var(--bad) !important; }
+    .ok { color: var(--g) !important; }
+    .gold { color: var(--c) !important; }
+    .near { color: var(--near) !important; }
+    .mag { color: var(--store) !important; }
 
     .stage {
       display: grid; grid-template-columns: 1fr 1fr; min-height: 0; gap: 3px; background: var(--line);
     }
-    @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+    @media (max-width: 960px) { .stage { grid-template-columns: 1fr; } }
     .pane {
-      min-height: 0; display: grid; grid-template-rows: auto 1fr auto;
+      min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto;
       background: #100c16; overflow: hidden;
     }
     .pane-h {
-      display: flex; justify-content: space-between; align-items: baseline;
-      padding: .35rem .55rem; border-bottom: 2px solid var(--line); background: var(--panel);
+      display: flex; justify-content: space-between; padding: .3rem .5rem;
+      border-bottom: 2px solid var(--line); background: var(--panel);
     }
-    .pane-h h2 { font-family: var(--px); font-size: .95rem; }
+    .pane-h h2 { font-family: var(--px); font-size: .9rem; }
     .pane.g .pane-h h2 { color: var(--g); }
     .pane.c .pane-h h2 { color: var(--c); }
-    .wrap {
-      min-height: 0; display: grid; place-items: center; overflow: hidden; padding: .4rem;
-    }
+    .wrap { min-height: 0; display: grid; place-items: center; overflow: hidden; padding: .35rem; }
     canvas {
-      image-rendering: pixelated; image-rendering: crisp-edges;
-      max-width: 100%; max-height: 100%; width: auto; height: auto;
-      border: 3px solid var(--line); background: #0c0a12;
-      box-shadow: 4px 4px 0 #08060c;
+      image-rendering: pixelated; max-width: 100%; max-height: 100%;
+      border: 3px solid var(--line); background: #0c0a12; box-shadow: 4px 4px 0 #08060c;
     }
     .meters {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
       background: var(--line); border-top: 2px solid var(--line);
     }
-    .meters > div { background: var(--panel); padding: .3rem .4rem; }
-    .meters .k { color: var(--dim); font-size: 9px; text-transform: uppercase; }
-    .meters .v { font-family: var(--px); font-weight: 700; font-size: .95rem; }
+    .meters > div { background: var(--panel); padding: .25rem .35rem; min-width: 0; }
+    .meters .k { color: var(--dim); font-size: 8px; text-transform: uppercase; }
+    .meters .v { font-family: var(--px); font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    footer {
-      padding: .35rem .7rem; background: var(--panel); border-top: 3px solid var(--line);
-      color: var(--dim); font-size: 11px;
+    .drawer {
+      background: var(--panel); border-top: 3px solid var(--line);
+      display: grid; grid-template-rows: auto minmax(0,1fr); min-height: 0; overflow: hidden;
     }
-    footer a { color: var(--g); }
+    .drawer-h {
+      padding: .3rem .55rem; border-bottom: 2px solid var(--line); color: var(--dim); font-size: 11px;
+      display: flex; flex-wrap: wrap; gap: .5rem 1rem;
+    }
+    .drawer-b {
+      overflow: auto; padding: .4rem; display: grid; grid-template-columns: 1.2fr 1fr; gap: .5rem;
+    }
+    @media (max-width: 960px) { .drawer-b { grid-template-columns: 1fr; } }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 11px;
+    }
+    th, td {
+      border: 1px solid var(--line); padding: .22rem .35rem; text-align: center;
+      white-space: nowrap;
+    }
+    th { background: #1a1424; color: var(--dim); position: sticky; top: 0; z-index: 1; }
+    td.left, th.left { text-align: left; }
+    tr.st-ok td.user { color: var(--g); }
+    tr.st-near td.user { color: var(--near); font-weight: 700; }
+    tr.st-at_limit td.user { color: var(--bad); font-weight: 700; }
+    tr.st-cool td.user { color: var(--near); }
+    tr.st-blocked_store td.user { color: var(--store); font-weight: 700; }
+    td.barcell { min-width: 72px; }
+    .pbar {
+      display: inline-block; width: 56px; height: 8px; background: #0a0810;
+      border: 1px solid var(--line); vertical-align: middle;
+    }
+    .pbar > i { display: block; height: 100%; }
+    .pbar.ok > i { background: var(--g); }
+    .pbar.near > i { background: var(--near); }
+    .pbar.at_limit > i, .pbar.cool > i { background: var(--bad); }
+    .pbar.blocked_store > i { background: var(--store); }
+    .pill {
+      display: inline-block; min-width: 4.2rem; font-size: 10px; font-weight: 700;
+    }
+    .legend span { margin-right: .65rem; }
   </style>
 </head>
 <body>
   <header>
     <h1>gossip-<em>limit</em> twin</h1>
-    <button type="button" id="b-run">run</button>
-    <button type="button" id="b-step">step</button>
-    <button type="button" id="b-step5">step×5</button>
+    <button type="button" id="b-run">run live</button>
+    <button type="button" id="b-step">tick</button>
     <button type="button" id="b-reset">reset</button>
     <span class="sep"></span>
     <button type="button" id="b-part">partition n3</button>
@@ -95,54 +130,69 @@
     <button type="button" id="b-kill">kill n2</button>
     <button type="button" id="b-store" class="on">store up</button>
     <span class="sep"></span>
-    <button type="button" id="b-compare">full compare</button>
-    <span class="badge">backend <b id="backend">…</b></span>
+    <button type="button" id="b-compare">fixed compare</button>
+    <span class="badge" id="be-badge">backend <b id="backend">…</b></span>
     <span class="badge" id="err"></span>
   </header>
 
   <div class="delta">
+    <div><div class="k">req/s</div><div class="v" id="d-rps">0</div></div>
+    <div><div class="k">g allow/s</div><div class="v ok" id="d-gas">0</div></div>
+    <div><div class="k">c allow/s</div><div class="v gold" id="d-cas">0</div></div>
+    <div><div class="k">g deny/s</div><div class="v hi" id="d-gds">0</div></div>
+    <div><div class="k">c deny/s</div><div class="v hi" id="d-cds">0</div></div>
     <div><div class="k">Δ allowed g−c</div><div class="v" id="d-da">0</div></div>
     <div><div class="k">Δ overshoot</div><div class="v" id="d-do">0</div></div>
-    <div><div class="k">events left</div><div class="v" id="d-left">—</div></div>
+    <div><div class="k">users live</div><div class="v" id="d-u">0</div></div>
     <div><div class="k">limit</div><div class="v gold" id="d-lim">10</div></div>
-    <div><div class="k">load</div><div class="v ok" style="font-size:.8rem">same LoadEvent stream</div></div>
   </div>
 
   <div class="stage">
     <section class="pane g">
-      <div class="pane-h">
-        <h2>Gossip mesh</h2>
-        <span class="badge" id="g-st">—</span>
-      </div>
-      <div class="wrap"><canvas id="cg" width="420" height="240" aria-label="gossip pixel mesh"></canvas></div>
+      <div class="pane-h"><h2>Gossip mesh</h2><span class="badge" id="g-st">—</span></div>
+      <div class="wrap"><canvas id="cg" width="440" height="220"></canvas></div>
       <div class="meters">
         <div><div class="k">allowed</div><div class="v" id="g-a">0</div></div>
         <div><div class="k">overshoot</div><div class="v" id="g-o">0</div></div>
         <div><div class="k">tick</div><div class="v" id="g-t">0</div></div>
-        <div><div class="k">last</div><div class="v" id="g-l" style="font-size:.75rem">—</div></div>
+        <div><div class="k">deny/s</div><div class="v" id="g-d">0</div></div>
+        <div><div class="k">last</div><div class="v" id="g-l" style="font-size:.7rem">—</div></div>
       </div>
     </section>
     <section class="pane c">
-      <div class="pane-h">
-        <h2>Central store</h2>
-        <span class="badge" id="c-st">—</span>
-      </div>
-      <div class="wrap"><canvas id="cc" width="420" height="240" aria-label="central pixel flow"></canvas></div>
+      <div class="pane-h"><h2>Central → store</h2><span class="badge" id="c-st">—</span></div>
+      <div class="wrap"><canvas id="cc" width="440" height="220"></canvas></div>
       <div class="meters">
         <div><div class="k">allowed</div><div class="v gold" id="c-a">0</div></div>
         <div><div class="k">overshoot</div><div class="v" id="c-o">0</div></div>
         <div><div class="k">store</div><div class="v" id="c-u">up</div></div>
-        <div><div class="k">last</div><div class="v" id="c-l" style="font-size:.75rem">—</div></div>
+        <div><div class="k">deny/s</div><div class="v" id="c-d">0</div></div>
+        <div><div class="k">last</div><div class="v" id="c-l" style="font-size:.7rem">—</div></div>
       </div>
     </section>
   </div>
 
-  <footer>
-    Pixel twin · identical LoadEvents · left in-process gossip · right Redis/memory via server ·
-    <a href="/docs/sim.html">classic single sim</a> ·
-    <a href="/docs/architecture.md">architecture</a> ·
-    <span id="foot"></span>
-  </footer>
+  <div class="drawer">
+    <div class="drawer-h">
+      <span class="legend">
+        <span class="ok">● OK</span>
+        <span class="near">● near ≥80%</span>
+        <span class="hi">● at limit / cool</span>
+        <span class="mag">● store down</span>
+      </span>
+      <span>central = global counter per user · gossip = per-node local</span>
+    </div>
+    <div class="drawer-b">
+      <div>
+        <div class="badge" style="margin-bottom:.3rem">central rate-limit table</div>
+        <div id="tbl-central"></div>
+      </div>
+      <div>
+        <div class="badge" style="margin-bottom:.3rem">gossip node × user (local)</div>
+        <div id="tbl-gossip"></div>
+      </div>
+    </div>
+  </div>
 
   <script>
 (() => {
@@ -150,9 +200,8 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ── tiny pixel engine ───────────────────────────────── */
-  const BW = 210, BH = 120, SCALE = 2;
-  function makeCtx(canvas) {
+  const BW = 220, BH = 110;
+  function mk(canvas) {
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     const buf = document.createElement("canvas");
@@ -161,260 +210,314 @@
     g.imageSmoothingEnabled = false;
     return { canvas, ctx, buf, g };
   }
-  const G = makeCtx($("cg"));
-  const C = makeCtx($("cc"));
+  const CG = mk($("cg")), CC = mk($("cc"));
 
   const COL = {
-    bg: "#0c0a12", panel: "#1a1424", dim: "#7a6a8a", ink: "#f2e8dc",
-    wire: "#3a8f84", gsp: "#7ec8ff", gw: "#d4b07a", gwHi: "#f0dcb0", gwDk: "#8a7048",
-    req: "#ffc94a", allow: "#ffc94a", deny: "#e07060", user: "#b8f090",
-    central: "#e8b84a", redis: "#c45c7a", cut: "#e07090",
+    bg:"#0c0a12", panel:"#1a1424", dim:"#7a6a8a", ink:"#f2e8dc",
+    wire:"#3a8f84", gsp:"#7ec8ff", gw:"#d4b07a", gwHi:"#f0dcb0", gwDk:"#8a7048",
+    req:"#ffc94a", allow:"#5fd0c0", deny:"#e07060", user:"#b8f090",
+    central:"#e8b84a", redis:"#e8b84a", cut:"#e07090", store:"#c45c9a", near:"#e8a838",
   };
-
-  const GLYPH = {
+  const GL = {
     "0":"111101101101111","1":"010110010010111","2":"111001111100111","3":"111001111001111",
     "4":"101101111001001","5":"111100111001111","6":"111100111101111","7":"111001010010010",
     "8":"111101111101111","9":"111101111001111","n":"000000110101101","u":"000000101101111",
     "A":"010101111101101","D":"110101101101110","G":"111100101101111","L":"100100100100111",
-    "E":"111100110100111","R":"110101110101101","S":"111100111001111","T":"111010010010010",
-    "O":"111101101101111","C":"111100100100111","F":"111100110100100","M":"101111111101101",
-    "P":"111101111100100","I":"111010010010111"," ":"000000000000000","-":"000000111000000",
-    ">":"100010001010100","+":"000010111010000",":":"000010000010000",".":"000000000000010",
+    "R":"110101110101101","E":"111100110100111","S":"111100111001111","O":"111101101101111",
+    "I":"111010010010111","C":"111100100100111","F":"111100110100100","M":"101111111101101",
+    "P":"111101111100100","T":"111010010010010"," ":"000000000000000","-":"000000111000000",
+    ">":"100010001010100",":":"000010000010000",".":"000000000000010",
     "s":"000011110001110","e":"000111111100111","r":"000110101100100","t":"010111010010011",
     "o":"000111101101111","a":"000011101111101","c":"000111100100111","l":"110010010010111",
-    "i":"010000010010010","x":"000101010101000","d":"001001011101011","w":"000101101111101",
-    "h":"100100110101101","k":"100101110101101","m":"000000111111101","p":"000110101110100",
-    "b":"100100110101110","y":"000101101011001","v":"000101101101010","f":"011010111010010",
-    "U":"101101101101111","N":"101111111111101",
+    "i":"010000010010010","d":"001001011101011","w":"000101101111101","h":"100100110101101",
+    "k":"100101110101101","m":"000000111111101","v":"000101101101010","x":"000101010101000",
+    "U":"101101101101111","N":"101111111111101","B":"110101110101110","K":"101101110101101",
   };
-  function rect(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x|0,y|0,w|0,h|0); }
-  function pset(g, x, y, c) { rect(g, x, y, 1, 1, c); }
-  function blit(g, str, x, y, c) {
-    let ox = x;
-    for (const ch of String(str)) {
-      const bits = GLYPH[ch] || GLYPH["."] || "111101111101111";
-      for (let i = 0; i < 15; i++) {
-        if (bits[i] === "1") pset(g, ox + (i % 3), y + ((i / 3)|0), c);
-      }
-      ox += 4;
+  function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(x|0,y|0,w|0,h|0);}
+  function pset(g,x,y,c){rect(g,x,y,1,1,c);}
+  function blit(g,str,x,y,c){
+    let ox=x;
+    for(const ch of String(str)){
+      const b=GL[ch]||GL["."];
+      for(let i=0;i<15;i++) if(b[i]==="1") pset(g,ox+(i%3),y+((i/3)|0),c);
+      ox+=4;
     }
   }
-  function line(g, x0, y0, x1, y1, c, thick) {
+  function line(g,x0,y0,x1,y1,c,th){
     x0|=0;y0|=0;x1|=0;y1|=0;
     let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;
-    for(;;){
-      pset(g,x0,y0,c); if(thick){pset(g,x0+1,y0,c);pset(g,x0,y0+1,c);}
-      if(x0===x1&&y0===y1)break;
-      const e2=2*err; if(e2>=dy){err+=dy;x0+=sx;} if(e2<=dx){err+=dx;y0+=sy;}
-    }
+    for(;;){pset(g,x0,y0,c);if(th){pset(g,x0+1,y0,c);}if(x0===x1&&y0===y1)break;
+      const e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
   }
 
-  const LAYOUT = {
-    n1: { x: 48, y: 58 },
-    n2: { x: 128, y: 58 },
-    n3: { x: 88, y: 22 },
-  };
-  const USER = { x: 10, y: 50 };
-  const LB = { x: 28, y: 48 };
-  const REDIS = { x: 88, y: 40 }; // central pane only
+  const LAY = { n1:{x:50,y:52}, n2:{x:130,y:52}, n3:{x:90,y:18} };
+  const REDIS = { x: 88, y: 36 };
 
-  function drawUser(g, lit) {
-    const c = lit ? COL.user : "#5a8a40";
-    rect(g, USER.x+3, USER.y+5, 5, 6, c);
-    rect(g, USER.x+4, USER.y+2, 3, 3, COL.user);
-    blit(g, "u1", USER.x+12, USER.y+4, COL.dim);
-  }
-  function drawLB(g, tag) {
-    rect(g, LB.x, LB.y, 14, 18, COL.panel);
-    rect(g, LB.x+1, LB.y+1, 12, 4, "#c0b0e0");
-    blit(g, tag || "RR", LB.x+2, LB.y+2, COL.panel);
-    blit(g, "LB", LB.x+3, LB.y+20, COL.dim);
-  }
-  function drawGw(g, id, pos, fl, local, lim, accent) {
-    const body = fl || COL.gw;
-    rect(g, pos.x+2, pos.y+18, 22, 2, "#06040a");
-    rect(g, pos.x, pos.y+2, 24, 16, body);
-    rect(g, pos.x+1, pos.y+3, 22, 2, COL.gwHi);
-    for (let i=0;i<3;i++) rect(g, pos.x+3+i*7, pos.y+8, 5, 7, COL.gwDk);
-    rect(g, pos.x+10, pos.y, 3, 3, accent || COL.gsp);
-    rect(g, pos.x+4, pos.y+20, 16, 7, COL.panel);
-    blit(g, id, pos.x+5, pos.y+21, COL.ink);
-    // local bar
-    rect(g, pos.x, pos.y+28, 24, 3, "#06040a");
-    const w = Math.max(0, Math.min(24, ((local / lim) * 24)|0));
-    rect(g, pos.x, pos.y+28, w, 3, accent || COL.gsp);
-    blit(g, "L"+local, pos.x, pos.y+32, COL.dim);
-  }
-  function drawRedis(g, up, count, lim) {
-    const c = up ? COL.central : COL.deny;
-    rect(g, REDIS.x, REDIS.y, 40, 28, COL.panel);
-    rect(g, REDIS.x+2, REDIS.y+2, 36, 8, c);
-    blit(g, up ? "REDIS" : "DOWN", REDIS.x+4, REDIS.y+3, COL.panel);
-    blit(g, "u1="+count, REDIS.x+4, REDIS.y+14, COL.ink);
-    rect(g, REDIS.x+2, REDIS.y+22, 36, 3, "#06040a");
-    rect(g, REDIS.x+2, REDIS.y+22, Math.min(36, ((count/lim)*36)|0), 3, c);
-  }
-
-  /* packets: {pane:'g'|'c', kind, x,y,tx,ty,life,max,ok?} */
+  let snap = null;
   let packets = [];
   let flashG = {}, flashC = {};
-  let edgeGlow = new Map(); // "a|b" -> frames
-  let shakeG = 0, shakeC = 0;
+  let edgeGlow = new Map();
+  let userLit = new Map();
+  let lastG = "—", lastC = "—";
 
-  function spawnReq(pane, from, to, kind, extra) {
+  function spawn(pane, from, to, kind, extra={}) {
     packets.push({
-      pane, kind: kind || "req",
-      x: from.x, y: from.y, tx: to.x, ty: to.y,
-      life: 0, max: reduce ? 5 : 12,
-      ...extra,
+      pane, kind, x:from.x, y:from.y, tx:to.x, ty:to.y,
+      life:0, max: reduce?4:10, ...extra,
     });
   }
 
-  function animatePackets() {
-    for (const p of packets) {
-      p.life++;
-      const t = Math.min(1, p.life / p.max);
-      const e = t * t * (3 - 2 * t);
-      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 10 : Math.sin(t * Math.PI) * 4;
-      p.cx = p.x + (p.tx - p.x) * e;
-      p.cy = p.y + (p.ty - p.y) * e - lift;
-    }
-    packets = packets.filter((p) => p.life <= p.max);
-    for (const m of [flashG, flashC]) {
-      for (const k of Object.keys(m)) {
-        m[k].t--;
-        if (m[k].t <= 0) delete m[k];
+  function drawUserRow(g, users) {
+    const list = (users||[]).filter(u => u.slot >= 0).slice(0, 8);
+    list.forEach((u, i) => {
+      const x = 4, y = 14 + i * 11;
+      const lit = (userLit.get(u.userId)||0) > 0;
+      let col = COL.user;
+      if (u.status === "at_limit" || u.status === "cool") col = COL.deny;
+      if (u.status === "near") col = COL.near;
+      if (u.status === "blocked_store") col = COL.store;
+      rect(g, x, y, 4, 5, lit ? col : "#4a6a40");
+      blit(g, u.userId, x+6, y, col);
+      if (u.status === "cool" && u.coolMs > 0) {
+        blit(g, (u.coolMs/1000).toFixed(1), x+22, y, COL.near);
       }
-    }
-    for (const [k, v] of edgeGlow) {
-      if (v <= 1) edgeGlow.delete(k); else edgeGlow.set(k, v - 1);
-    }
-    if (shakeG > 0) shakeG--;
-    if (shakeC > 0) shakeC--;
+    });
   }
 
-  function drawPackets(g, pane) {
-    for (const p of packets) {
-      if (p.pane !== pane) continue;
-      const x = p.cx|0, y = p.cy|0;
-      if (p.kind === "req") {
-        rect(g, x, y, 5, 5, COL.req);
-        pset(g, x+2, y+2, COL.ink);
-      } else if (p.kind === "gsp") {
-        rect(g, x, y, 7, 7, COL.gsp);
-        blit(g, "G", x+1, y+1, COL.panel);
-      } else if (p.kind === "dec") {
-        rect(g, x, y, 7, 7, p.ok ? COL.allow : COL.deny);
-        blit(g, p.ok ? "A" : "D", x+1, y+1, COL.panel);
-      }
-    }
+  function drawGw(g, id, pos, fl, local, lim, accent) {
+    rect(g, pos.x+1, pos.y+16, 20, 2, "#06040a");
+    rect(g, pos.x, pos.y+2, 22, 14, fl || COL.gw);
+    rect(g, pos.x+1, pos.y+3, 20, 2, COL.gwHi);
+    for (let i=0;i<3;i++) rect(g, pos.x+2+i*7, pos.y+7, 5, 6, COL.gwDk);
+    rect(g, pos.x+9, pos.y, 3, 3, accent);
+    rect(g, pos.x+3, pos.y+18, 16, 6, COL.panel);
+    blit(g, id, pos.x+4, pos.y+19, COL.ink);
+    rect(g, pos.x, pos.y+25, 22, 3, "#06040a");
+    rect(g, pos.x, pos.y+25, Math.min(22, ((local/lim)*22)|0), 3, accent);
   }
 
-  let snap = null;
-  let lastG = "—", lastC = "—";
-
-  function localsFromSnap() {
-    const map = { n1: 0, n2: 0, n3: 0 };
-    if (!snap?.gossip?.status?.nodes) return map;
-    for (const n of snap.gossip.status.nodes) {
-      map[n.id] = n.local?.u1 ?? 0;
-    }
-    return map;
+  function drawRedis(g, up, total, lim) {
+    const c = up ? COL.redis : COL.store;
+    rect(g, REDIS.x, REDIS.y, 44, 26, COL.panel);
+    rect(g, REDIS.x+2, REDIS.y+2, 40, 7, c);
+    blit(g, up ? "REDIS" : "DOWN", REDIS.x+5, REDIS.y+3, COL.panel);
+    blit(g, "sum="+total, REDIS.x+4, REDIS.y+12, COL.ink);
+    rect(g, REDIS.x+2, REDIS.y+20, 40, 3, "#06040a");
+    // decorative fill
+    rect(g, REDIS.x+2, REDIS.y+20, Math.min(40, 8 + (total%40)), 3, c);
   }
 
-  function paintGossip() {
-    const { g, ctx, buf, canvas } = G;
-    rect(g, 0, 0, BW, BH, COL.bg);
-    blit(g, "GOSSIP", 4, 4, COL.gsp);
-    blit(g, "FLEET", 80, 4, COL.gw);
-    drawUser(g, true);
-    drawLB(g, "RR");
-    line(g, USER.x+10, USER.y+8, LB.x, LB.y+8, COL.req, true);
-    blit(g, ">", LB.x-6, LB.y+4, COL.req);
-
-    const locs = localsFromSnap();
+  function paintG() {
+    const {g,ctx,buf,canvas}=CG;
+    rect(g,0,0,BW,BH,COL.bg);
+    blit(g,"GOSSIP MESH",4,3,COL.gsp);
+    const users = snap?.users || [];
+    drawUserRow(g, users);
     const lim = snap?.limit ?? 10;
-    const live = new Set(snap?.gossip?.status?.liveNodes ?? ["n1","n2","n3"]);
+    const live = new Set(snap?.gossip?.status?.liveNodes || ["n1","n2","n3"]);
     const iso = snap?.gossip?.status?.isolated;
-
-    // wires
-    const pairs = [["n1","n2"],["n2","n3"],["n3","n1"]];
-    for (const [a,b] of pairs) {
-      if (!live.has(a) || !live.has(b)) continue;
-      const pa = LAYOUT[a], pb = LAYOUT[b];
-      const key = a < b ? a+"|"+b : b+"|"+a;
+    // edges
+    for (const [a,b] of [["n1","n2"],["n2","n3"],["n3","n1"]]) {
+      if (!live.has(a)||!live.has(b)) continue;
+      const pa=LAY[a], pb=LAY[b];
+      const key = a<b?a+"|"+b:b+"|"+a;
       const hot = edgeGlow.has(key);
-      const cut = iso && (iso === a || iso === b);
-      line(g, pa.x+12, pa.y+10, pb.x+12, pb.y+10, cut ? COL.cut : (hot ? COL.gsp : COL.wire), true);
+      const cut = iso && (iso===a||iso===b);
+      line(g, pa.x+11, pa.y+8, pb.x+11, pb.y+8, cut?COL.cut:(hot?COL.gsp:COL.wire), true);
     }
-
+    const focus = users[0]?.userId;
     for (const id of ["n1","n2","n3"]) {
       if (!live.has(id)) continue;
-      const pos = { ...LAYOUT[id] };
-      if (iso === id) { pos.x += 8; pos.y -= 6; }
-      const fl = flashG[id]?.c;
-      drawGw(g, id, pos, fl, locs[id]||0, lim, COL.gsp);
-      // arrows from LB
-      line(g, LB.x+14, LB.y+8, pos.x, pos.y+10, "#4a3c20", false);
+      let pos = {...LAY[id]};
+      if (iso===id){pos.x+=6;pos.y-=4;}
+      let local = 0;
+      if (focus) local = users.find(u=>u.userId===focus)?.gossipLocals?.[id] ?? 0;
+      // sum locals if no focus
+      if (!focus) {
+        for (const u of users) local += u.gossipLocals?.[id] ?? 0;
+      }
+      drawGw(g, id, pos, flashG[id]?.c, local, lim, COL.gsp);
     }
-
-    drawPackets(g, "g");
-    blit(g, "fanout push on tick", 4, BH-8, COL.dim);
-
-    ctx.save();
-    if (shakeG) ctx.translate((Math.random()*2-1)*shakeG, (Math.random()*2-1)*shakeG);
-    ctx.imageSmoothingEnabled = false;
+    for (const p of packets) {
+      if (p.pane!=="g") continue;
+      const x=p.cx|0,y=p.cy|0;
+      if (p.kind==="req"){rect(g,x,y,4,4,COL.req);}
+      else if (p.kind==="gsp"){rect(g,x,y,6,6,COL.gsp);blit(g,"G",x+1,y+1,COL.panel);}
+      else if (p.kind==="dec"){rect(g,x,y,6,6,p.ok?COL.allow:COL.deny);blit(g,p.ok?"A":"D",x+1,y+1,COL.panel);}
+    }
+    ctx.imageSmoothingEnabled=false;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
-    ctx.restore();
+    ctx.drawImage(buf,0,0,canvas.width,canvas.height);
   }
 
-  function paintCentral() {
-    const { g, ctx, buf, canvas } = C;
-    rect(g, 0, 0, BW, BH, COL.bg);
-    blit(g, "CENTRAL", 4, 4, COL.central);
-    blit(g, "SHARED", 80, 4, COL.dim);
-    drawUser(g, true);
-    drawLB(g, "RR");
-    line(g, USER.x+10, USER.y+8, LB.x, LB.y+8, COL.req, true);
-
+  function paintC() {
+    const {g,ctx,buf,canvas}=CC;
+    rect(g,0,0,BW,BH,COL.bg);
+    const be = snap?.backend || "memory";
+    blit(g, be==="redis" ? "REDIS LIVE" : "MEMORY", 4, 3, be==="redis"?COL.allow:COL.near);
+    const users = snap?.users || [];
+    drawUserRow(g, users);
     const lim = snap?.limit ?? 10;
     const up = snap?.storeUp !== false;
-    const count = snap?.central?.counts?.u1 ?? 0;
-    drawRedis(g, up, count, lim);
-
-    // edges as thin clients into redis
+    let sum = 0;
+    for (const u of users) sum += u.count;
+    // edges
     for (const id of ["n1","n2","n3"]) {
-      const pos = LAYOUT[id];
-      const fl = flashC[id]?.c;
-      drawGw(g, id, pos, fl, 0, lim, COL.central);
-      line(g, pos.x+12, pos.y+8, REDIS.x+8, REDIS.y+14, up ? COL.central : COL.cut, false);
+      const pos = LAY[id];
+      drawGw(g, id, pos, flashC[id]?.c, 0, lim, COL.central);
+      line(g, pos.x+11, pos.y+8, REDIS.x+6, REDIS.y+12, up?COL.central:COL.store, false);
     }
-    line(g, LB.x+14, LB.y+8, REDIS.x, REDIS.y+10, COL.req, true);
-    blit(g, ">", REDIS.x-8, REDIS.y+6, COL.req);
-
-    drawPackets(g, "c");
-    blit(g, up ? "atomic incr in store" : "FAIL-CLOSED", 4, BH-8, up ? COL.dim : COL.deny);
-
-    ctx.save();
-    if (shakeC) ctx.translate((Math.random()*2-1)*shakeC, (Math.random()*2-1)*shakeC);
-    ctx.imageSmoothingEnabled = false;
+    drawRedis(g, up, sum, lim);
+    // flow arrows users->edge->redis implied by packets
+    for (const p of packets) {
+      if (p.pane!=="c") continue;
+      const x=p.cx|0,y=p.cy|0;
+      if (p.kind==="req"){rect(g,x,y,4,4,COL.req);}
+      else if (p.kind==="dec"){rect(g,x,y,6,6,p.ok?COL.allow:COL.deny);blit(g,p.ok?"A":"D",x+1,y+1,COL.panel);}
+    }
+    if (!up) blit(g, "FAIL-CLOSED", 70, BH-8, COL.store);
+    else blit(g, "edge then atomic store", 60, BH-8, COL.dim);
+    ctx.imageSmoothingEnabled=false;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
-    ctx.restore();
+    ctx.drawImage(buf,0,0,canvas.width,canvas.height);
   }
 
-  function frame() {
-    animatePackets();
-    paintGossip();
-    paintCentral();
-    requestAnimationFrame(frame);
+  function tickAnim() {
+    for (const p of packets) {
+      p.life++;
+      const t=Math.min(1,p.life/p.max);
+      const e=t*t*(3-2*t);
+      const lift = p.kind==="gsp" ? Math.sin(t*Math.PI)*8 : Math.sin(t*Math.PI)*3;
+      p.cx = p.x+(p.tx-p.x)*e;
+      p.cy = p.y+(p.ty-p.y)*e - lift;
+    }
+    packets = packets.filter(p=>p.life<=p.max);
+    for (const m of [flashG, flashC]) {
+      for (const k of Object.keys(m)) { m[k].t--; if (m[k].t<=0) delete m[k]; }
+    }
+    for (const [k,v] of edgeGlow) { if (v<=1) edgeGlow.delete(k); else edgeGlow.set(k,v-1); }
+    for (const [k,v] of userLit) { if (v<=1) userLit.delete(k); else userLit.set(k,v-1); }
+    paintG(); paintC();
+    requestAnimationFrame(tickAnim);
   }
 
-  /* ── API ─────────────────────────────────────────────── */
-  let running = false;
-  let limit = 10;
-  let storeUp = true;
+  function viz(step) {
+    const e = step.event;
+    const pos = LAY[e.nodeId] || LAY.n1;
+    userLit.set(e.userId, 16);
+    const uy = 16 + ((snap?.users?.find(u=>u.userId===e.userId)?.slot ?? 0) % 8) * 11;
+    spawn("g", {x:10,y:uy}, {x:pos.x,y:pos.y+6}, "req");
+    spawn("c", {x:10,y:uy}, {x:pos.x,y:pos.y+6}, "req");
+    setTimeout(() => {
+      spawn("c", {x:pos.x+12,y:pos.y+6}, {x:REDIS.x+8,y:REDIS.y+10}, "req");
+    }, reduce?30:80);
+    setTimeout(() => {
+      flashG[e.nodeId] = { c: step.gossip.allowed?COL.allow:COL.deny, t: 12 };
+      flashC[e.nodeId] = { c: step.central.allowed?COL.allow:COL.deny, t: 12 };
+      spawn("g", {x:pos.x+8,y:pos.y-2}, {x:pos.x+8,y:pos.y-12}, "dec", {ok:step.gossip.allowed});
+      spawn("c", {x:REDIS.x+18,y:REDIS.y-2}, {x:REDIS.x+18,y:REDIS.y-12}, "dec", {ok:step.central.allowed});
+      lastG = `${step.gossip.allowed?"ALLOW":"DENY"} ${e.userId}@${e.nodeId}`;
+      lastC = `${step.central.allowed?"ALLOW":"DENY"} ${e.userId} e${step.central.estimate}`;
+      for (const o of ["n1","n2","n3"]) {
+        if (o===e.nodeId) continue;
+        const a=e.nodeId,b=o;
+        edgeGlow.set(a<b?a+"|"+b:b+"|"+a, 14);
+        spawn("g", {x:LAY[a].x+10,y:LAY[a].y+6}, {x:LAY[b].x+10,y:LAY[b].y+6}, "gsp");
+      }
+    }, reduce?100:220);
+  }
+
+  function statusClass(st) {
+    return "st-" + st;
+  }
+  function pill(st) {
+    const labels = {
+      ok: "OK", near: "NEAR", at_limit: "LIMIT", cool: "COOL", blocked_store: "STORE↓",
+    };
+    const cls = st === "ok" ? "ok" : st === "near" || st === "cool" ? "near" : st === "blocked_store" ? "mag" : "hi";
+    return `<span class="pill ${cls}">${labels[st]||st}</span>`;
+  }
+
+  function renderTables(s) {
+    const users = s.users || [];
+    const nodes = (s.gossip?.status?.liveNodes || ["n1","n2","n3"]);
+    // central
+    let h = `<table><thead><tr>
+      <th class="left">user</th><th>count</th><th>limit</th><th>left</th><th>fill</th><th>status</th>
+    </tr></thead><tbody>`;
+    for (const u of users) {
+      const pct = Math.min(100, (u.ratio*100)|0);
+      h += `<tr class="${statusClass(u.status)}">
+        <td class="left user">${u.userId} <span style="color:var(--dim)">${u.clientId}</span></td>
+        <td>${u.count}</td><td>${u.limit}</td><td>${u.remaining}</td>
+        <td class="barcell"><span class="pbar ${u.status}"><i style="width:${pct}%"></i></span> ${pct}%</td>
+        <td>${pill(u.status)}${u.status==="cool"?" "+(u.coolMs/1000).toFixed(1)+"s":""}</td>
+      </tr>`;
+    }
+    if (!users.length) h += `<tr><td colspan="6" class="left" style="color:var(--dim)">no users yet — hit run live</td></tr>`;
+    h += `</tbody></table>`;
+    $("tbl-central").innerHTML = h;
+
+    // gossip matrix
+    let g = `<table><thead><tr><th class="left">user</th>`;
+    for (const n of nodes) g += `<th>${n}</th>`;
+    g += `<th>ΣL</th></tr></thead><tbody>`;
+    for (const u of users.filter(x => x.slot >= 0 || Object.keys(x.gossipLocals||{}).length)) {
+      let sum = 0;
+      g += `<tr class="${statusClass(u.status)}"><td class="left user">${u.userId}</td>`;
+      for (const n of nodes) {
+        const v = u.gossipLocals?.[n] ?? 0;
+        sum += v;
+        g += `<td>${v}</td>`;
+      }
+      g += `<td>${sum}</td></tr>`;
+    }
+    g += `</tbody></table>`;
+    $("tbl-gossip").innerHTML = g;
+  }
+
+  function render(s) {
+    snap = s;
+    const lim = s.limit;
+    $("d-lim").textContent = String(lim);
+    $("backend").textContent = s.backend;
+    $("be-badge").className = "badge " + (s.backend === "redis" ? "redis" : "mem");
+    const r = s.rates || {};
+    $("d-rps").textContent = String(r.reqPerSec||0);
+    $("d-gas").textContent = String(r.gossipAllowPerSec||0);
+    $("d-cas").textContent = String(r.centralAllowPerSec||0);
+    $("d-gds").textContent = String(r.gossipDenyPerSec||0);
+    $("d-cds").textContent = String(r.centralDenyPerSec||0);
+    $("d-da").textContent = String(s.delta?.allowed ?? 0);
+    $("d-da").className = "v" + ((s.delta?.allowed||0)>0 ? " hi" : " ok");
+    $("d-do").textContent = String(s.delta?.overshoot ?? 0);
+    $("d-u").textContent = String((s.users||[]).filter(u=>u.slot>=0).length);
+
+    const ga = s.gossip?.allowed ?? 0, ca = s.central?.allowed ?? 0;
+    $("g-a").textContent = String(ga);
+    $("c-a").textContent = String(ca);
+    const go = Math.max(0, ga-lim), co = Math.max(0, ca-lim);
+    $("g-o").textContent = String(go);
+    $("c-o").textContent = String(co);
+    $("g-o").className = "v" + (go?" hi":"");
+    $("c-o").className = "v" + (co?" hi":"");
+    $("g-t").textContent = String(s.gossip?.status?.currentTick ?? 0);
+    $("g-d").textContent = String(r.gossipDenyPerSec||0);
+    $("c-d").textContent = String(r.centralDenyPerSec||0);
+    $("g-l").textContent = lastG;
+    $("c-l").textContent = lastC;
+    const iso = s.gossip?.status?.isolated;
+    $("g-st").textContent = iso ? "cut "+iso : (s.gossip?.status?.liveNodes||[]).join(",");
+    const up = s.storeUp !== false;
+    $("c-u").textContent = up ? "up" : "DOWN";
+    $("c-u").className = "v" + (up ? " ok" : " mag");
+    $("c-st").textContent = s.backend + (up ? " · live" : " · fail-closed");
+    $("b-store").classList.toggle("on", up);
+    $("b-store").textContent = up ? "store up" : "store DOWN";
+    $("b-run").classList.toggle("on", !!s.running);
+    $("b-run").textContent = s.running ? "pause" : "run live";
+    renderTables(s);
+  }
 
   async function api(path, body) {
     const r = await fetch(path, {
@@ -422,145 +525,77 @@
       headers: body !== undefined ? { "content-type": "application/json" } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    const j = await r.json().catch(() => ({}));
+    const j = await r.json().catch(()=>({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;
   }
 
-  function renderMeters(s) {
-    snap = s;
-    limit = s.limit;
-    $("d-lim").textContent = String(limit);
-    $("backend").textContent = s.backend;
-    $("d-left").textContent = String(s.remaining);
-    const ga = s.gossip.allowed, ca = s.central.allowed;
-    $("g-a").textContent = String(ga);
-    $("c-a").textContent = String(ca);
-    const go = Math.max(0, ga - limit), co = Math.max(0, ca - limit);
-    $("g-o").textContent = String(go);
-    $("c-o").textContent = String(co);
-    $("g-o").style.color = go ? "var(--bad)" : "";
-    $("c-o").style.color = co ? "var(--bad)" : "";
-    $("d-da").textContent = String(ga - ca);
-    $("d-da").className = "v" + (ga - ca > 0 ? " hi" : " ok");
-    $("d-do").textContent = String(go - co);
-    $("g-t").textContent = String(s.gossip.status.currentTick);
-    const iso = s.gossip.status.isolated;
-    $("g-st").textContent = iso ? "cut " + iso : s.gossip.status.liveNodes.join(",");
-    storeUp = s.storeUp;
-    $("c-u").textContent = storeUp ? "up" : "DOWN";
-    $("c-u").style.color = storeUp ? "var(--g)" : "var(--bad)";
-    $("c-st").textContent = s.backend + (storeUp ? "" : " fail-closed");
-    $("b-store").classList.toggle("on", storeUp);
-    $("b-store").textContent = storeUp ? "store up" : "store DOWN";
-    $("g-l").textContent = lastG;
-    $("c-l").textContent = lastC;
-    $("foot").textContent =
-      s.backend === "redis" ? "live Redis" : "memory — docker compose up -d && npm run dev:redis";
-  }
-
-  function vizStep(step) {
-    const e = step.event;
-    const gPos = LAYOUT[e.nodeId] || LAYOUT.n1;
-    // shared: user → LB
-    spawnReq("g", { x: USER.x+6, y: USER.y+6 }, { x: LB.x+4, y: LB.y+8 }, "req");
-    spawnReq("c", { x: USER.x+6, y: USER.y+6 }, { x: LB.x+4, y: LB.y+8 }, "req");
-    // LB → target edge
-    setTimeout(() => {
-      spawnReq("g", { x: LB.x+12, y: LB.y+8 }, { x: gPos.x+8, y: gPos.y+8 }, "req");
-      spawnReq("c", { x: LB.x+12, y: LB.y+8 }, { x: gPos.x+8, y: gPos.y+8 }, "req");
-      // then to redis on central
-      setTimeout(() => {
-        spawnReq("c", { x: gPos.x+12, y: gPos.y+8 }, { x: REDIS.x+10, y: REDIS.y+12 }, "req");
-      }, reduce ? 40 : 100);
-    }, reduce ? 40 : 100);
-
-    // decisions
-    const delay = reduce ? 120 : 280;
-    setTimeout(() => {
-      flashG[e.nodeId] = { c: step.gossip.allowed ? COL.allow : COL.deny, t: 14 };
-      flashC[e.nodeId] = { c: step.central.allowed ? COL.allow : COL.deny, t: 14 };
-      if (step.gossip.allowed) shakeG = 2;
-      if (step.central.allowed) shakeC = 2;
-      spawnReq("g", { x: gPos.x+10, y: gPos.y-2 }, { x: gPos.x+10, y: gPos.y-14 }, "dec", { ok: step.gossip.allowed });
-      spawnReq("c", { x: REDIS.x+16, y: REDIS.y-2 }, { x: REDIS.x+16, y: REDIS.y-12 }, "dec", { ok: step.central.allowed });
-      lastG = (step.gossip.allowed ? "ALLOW" : "DENY") + " " + e.nodeId + " e" + step.gossip.estimate;
-      lastC = (step.central.allowed ? "ALLOW" : "DENY") + " e" + step.central.estimate;
-      // gossip fanout viz: pulse ring edges from target
-      if (step.gossip.allowed || true) {
-        for (const other of ["n1","n2","n3"]) {
-          if (other === e.nodeId) continue;
-          const a = e.nodeId, b = other;
-          const key = a < b ? a+"|"+b : b+"|"+a;
-          edgeGlow.set(key, 18);
-          const pa = LAYOUT[a], pb = LAYOUT[b];
-          spawnReq("g", { x: pa.x+12, y: pa.y+8 }, { x: pb.x+12, y: pb.y+8 }, "gsp");
-        }
-      }
-    }, delay);
-  }
+  let running = false;
 
   async function onSteps(data) {
-    for (const s of data.steps || []) vizStep(s);
-    if (data.snapshot) renderMeters(data.snapshot);
+    for (const s of data.steps||[]) viz(s);
+    if (data.snapshot) render(data.snapshot);
   }
 
   async function refresh() {
     try {
       $("err").textContent = "";
-      renderMeters(await api("/api/snapshot"));
+      render(await api("/api/snapshot"));
     } catch (e) {
-      $("err").textContent = String(e.message || e);
+      $("err").textContent = "npm run dev:redis — " + e.message;
     }
   }
 
   $("b-reset").onclick = async () => {
-    running = false; $("b-run").classList.remove("on"); $("b-run").textContent = "run";
-    packets = []; flashG = {}; flashC = {}; edgeGlow.clear();
-    renderMeters(await api("/api/reset", { storeUp: true }));
+    running = false;
+    packets = []; flashG={}; flashC={}; edgeGlow.clear();
+    await api("/api/live/stop", {});
+    render(await api("/api/reset", { storeUp: true }));
   };
-  $("b-step").onclick = async () => onSteps(await api("/api/step", { n: 1 }));
-  $("b-step5").onclick = async () => onSteps(await api("/api/step", { n: 5 }));
+  $("b-step").onclick = async () => onSteps(await api("/api/live/tick", { n: 3 }));
   $("b-run").onclick = async () => {
     running = !running;
+    if (running) await api("/api/live/start", {});
+    else await api("/api/live/stop", {});
     $("b-run").classList.toggle("on", running);
-    $("b-run").textContent = running ? "pause" : "run";
+    $("b-run").textContent = running ? "pause" : "run live";
     while (running) {
-      const data = await api("/api/step", { n: 1 });
+      const data = await api("/api/live/tick", { n: 2 });
       await onSteps(data);
-      if (!data.steps?.length) {
-        running = false;
-        $("b-run").classList.remove("on");
-        $("b-run").textContent = "run";
-        break;
-      }
-      await new Promise((r) => setTimeout(r, reduce ? 80 : 200));
+      await new Promise(r => setTimeout(r, reduce ? 60 : 140));
+      const snap = data.snapshot;
+      if (snap && !snap.running) { running = false; break; }
     }
+    $("b-run").classList.remove("on");
+    $("b-run").textContent = "run live";
   };
-  $("b-part").onclick = async () => renderMeters(await api("/api/gossip/partition", { isolate: "n3" }));
+  $("b-part").onclick = async () => render(await api("/api/gossip/partition", { isolate: "n3" }));
   $("b-heal").onclick = async () => {
     await fetch("/api/gossip/heal", { method: "POST" });
     await refresh();
   };
-  $("b-kill").onclick = async () => renderMeters(await api("/api/gossip/kill", { nodeId: "n2" }));
+  $("b-kill").onclick = async () => render(await api("/api/gossip/kill", { nodeId: "n2" }));
   $("b-store").onclick = async () => {
-    storeUp = !storeUp;
-    await api("/api/store", { up: storeUp });
+    const up = !($("b-store").classList.contains("on") && $("c-u").textContent === "up");
+    // toggle from current snap
+    const cur = snap?.storeUp !== false;
+    await api("/api/store", { up: !cur });
     await refresh();
   };
   $("b-compare").onclick = async () => {
     running = false;
-    $("b-run").textContent = "run";
+    await api("/api/live/stop", {});
     const { scenarios, backend } = await api("/api/compare", {});
-    lastG = scenarios.map((s) => s.scenario + " g=" + s.gossipAllowed).join(" · ");
-    lastC = scenarios.map((s) => s.scenario + " c=" + s.centralAllowed).join(" · ");
+    lastG = scenarios.map(s => `${s.scenario}:g=${s.gossipAllowed}`).join(" · ");
+    lastC = scenarios.map(s => `${s.scenario}:c=${s.centralAllowed}`).join(" · ");
     await refresh();
+    $("err").textContent = `compare done (${backend})`;
   };
 
-  refresh().catch((e) => {
-    $("err").textContent = "start server: npm run dev:redis — " + e.message;
-  });
-  requestAnimationFrame(frame);
+  refresh();
+  requestAnimationFrame(tickAnim);
+  // soft poll tables while paused
+  setInterval(() => { if (!running) refresh().catch(()=>{}); }, 2000);
 })();
   </script>
 </body>

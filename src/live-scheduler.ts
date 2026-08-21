@@ -1,0 +1,163 @@
+import type { NodeId, UserId } from "./types.js";
+import { createRng, type Rng } from "./types.js";
+import type { LoadEvent } from "./load-schedule.js";
+
+const COOL_BASE = 400;
+const COOL_CAP = 2500;
+const COOL_MULT = 2;
+const MAX_USERS = 12;
+const JOIN_MEAN_MS = 1600;
+const LEAVE_MEAN_MS = 12000;
+
+export type UserLimitStatus =
+  | "ok"
+  | "near"
+  | "at_limit"
+  | "cool"
+  | "blocked_store";
+
+export interface LiveClient {
+  id: string;
+  userId: UserId;
+  stickySalt: number;
+  rateMs: number;
+  nextFireAt: number;
+  leaveAt: number;
+  coolUntil: number;
+  backoffMs: number;
+  slot: number;
+}
+
+export interface LiveSchedulerOptions {
+  nodes: NodeId[];
+  seed?: number;
+  maxUsers?: number;
+  route?: "rr" | "random" | "sticky";
+}
+
+function expMs(mean: number, rng: Rng): number {
+  return -mean * Math.log(Math.max(1e-9, rng()));
+}
+
+/**
+ * Multi-user churn + jittered request schedule.
+ * One stream of LoadEvents for fair gossip vs central compare.
+ */
+export class LiveScheduler {
+  readonly nodes: NodeId[];
+  readonly maxUsers: number;
+  readonly route: "rr" | "random" | "sticky";
+  private seed: number;
+  private rng: Rng;
+  private seq = 0;
+  private t = 0;
+  private rr = 0;
+  private nextJoinAt = 0;
+  clients = new Map<UserId, LiveClient>();
+
+  constructor(opts: LiveSchedulerOptions) {
+    this.nodes = opts.nodes;
+    this.maxUsers = opts.maxUsers ?? MAX_USERS;
+    this.route = opts.route ?? "random";
+    this.seed = opts.seed ?? 0xa11ce;
+    this.rng = createRng(this.seed);
+  }
+
+  reset(now = Date.now()): void {
+    this.seq = 0;
+    this.t = 0;
+    this.rr = 0;
+    this.clients.clear();
+    this.rng = createRng((this.seed ^ (now & 0xffff)) >>> 0);
+    this.nextJoinAt = now + 100;
+    for (let i = 0; i < 3; i++) this.join(now);
+  }
+
+  private join(now: number): LiveClient | null {
+    if (this.clients.size >= this.maxUsers) return null;
+    this.seq += 1;
+    const userId = `u${this.seq}`;
+    const used = new Set([...this.clients.values()].map((c) => c.slot));
+    let slot = 0;
+    while (used.has(slot) && slot < this.maxUsers) slot++;
+    const c: LiveClient = {
+      id: `c${this.seq}`,
+      userId,
+      stickySalt: (this.seq * 17 + 3) | 0,
+      rateMs: 280 + this.rng() * 420,
+      nextFireAt: now + this.rng() * 200,
+      leaveAt: now + expMs(LEAVE_MEAN_MS, this.rng),
+      coolUntil: 0,
+      backoffMs: COOL_BASE,
+      slot,
+    };
+    this.clients.set(userId, c);
+    return c;
+  }
+
+  stepChurn(now: number): { joined: UserId[]; left: UserId[] } {
+    const left: UserId[] = [];
+    for (const [uid, c] of [...this.clients.entries()]) {
+      if (now >= c.leaveAt) {
+        this.clients.delete(uid);
+        left.push(uid);
+      }
+    }
+    const joined: UserId[] = [];
+    while (now >= this.nextJoinAt) {
+      const c = this.join(now);
+      if (c) joined.push(c.userId);
+      this.nextJoinAt = now + expMs(JOIN_MEAN_MS, this.rng);
+    }
+    return { joined, left };
+  }
+
+  pickNode(client: LiveClient, liveNodes: NodeId[]): NodeId {
+    const nodes = liveNodes.length ? liveNodes : this.nodes;
+    if (this.route === "rr") {
+      const id = nodes[this.rr % nodes.length]!;
+      this.rr++;
+      return id;
+    }
+    if (this.route === "sticky") {
+      return nodes[client.stickySalt % nodes.length]!;
+    }
+    return nodes[Math.floor(this.rng() * nodes.length)]!;
+  }
+
+  /**
+   * Next ready request, or null if everyone cooling / not due.
+   * Caller reports allow/deny to update cool-off.
+   */
+  pollRequest(now: number, liveNodes: NodeId[]): LoadEvent | null {
+    this.stepChurn(now);
+    const ready = [...this.clients.values()]
+      .filter((c) => c.coolUntil <= now && c.nextFireAt <= now)
+      .sort((a, b) => a.nextFireAt - b.nextFireAt);
+    if (!ready.length) return null;
+    const client = ready[0]!;
+    const nodeId = this.pickNode(client, liveNodes);
+    this.t += 1;
+    client.nextFireAt = now + client.rateMs * (0.45 + this.rng());
+    return { t: this.t, userId: client.userId, nodeId };
+  }
+
+  onDecision(userId: UserId, allowed: boolean, now: number): void {
+    const c = this.clients.get(userId);
+    if (!c) return;
+    if (allowed) {
+      c.coolUntil = 0;
+      c.backoffMs = COOL_BASE;
+    } else {
+      c.coolUntil = now + c.backoffMs;
+      c.backoffMs = Math.min(COOL_CAP, c.backoffMs * COOL_MULT);
+      c.nextFireAt = c.coolUntil + this.rng() * 80;
+    }
+  }
+
+  listClients(): LiveClient[] {
+    return [...this.clients.values()].sort(
+      (a, b) => parseInt(a.userId.slice(1), 10) - parseInt(b.userId.slice(1), 10),
+    );
+  }
+}
