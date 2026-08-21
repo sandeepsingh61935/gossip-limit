@@ -4,7 +4,7 @@
 
 In-process **network simulation** (not a multi-host deployment): each gateway node keeps isolated state and exchanges counters with fanout push gossip. Useful mental model for edge rate limiting **without** a shared counter store.
 
-> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Pan/zoom diagrams:** [docs/architecture-viewer.html](./docs/architecture-viewer.html) · **Live sim (Three/GSAP):** [docs/sim.html](./docs/sim.html) · Bench: [docs/bench.md](./docs/bench.md) · Glossary: [CONTEXT.md](./CONTEXT.md)
+> Spec: [SPEC.md](./SPEC.md) · Architecture: [docs/architecture.md](./docs/architecture.md) · **Pan/zoom diagrams:** [docs/architecture-viewer.html](./docs/architecture-viewer.html) · **Live sim (pixel):** [docs/sim.html](./docs/sim.html) · Bench: [docs/bench.md](./docs/bench.md) · Glossary: [CONTEXT.md](./CONTEXT.md)
 >
 > Do not treat this as production rate limiting.
 
