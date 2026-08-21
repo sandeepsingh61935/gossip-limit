@@ -16,14 +16,8 @@
       --line: #4a3b58;
       --wire: #6ec6b8;
       --wire-down: #c45c7a;
-      --node: #c4a574;
-      --node-hi: #e8d4a8;
       --allow: #e8b84a;
-      --deny: #e07060;
       --pkt: #7eb8ff;
-      --bar-l: #5ec4e0;
-      --bar-e: #e8b84a;
-      --dead: #5a4a62;
       --font-ui: "IBM Plex Mono", ui-monospace, monospace;
       --font-px: "Pixelify Sans", "IBM Plex Mono", sans-serif;
     }
@@ -36,13 +30,12 @@
       grid-template-rows: auto 1fr auto;
       min-height: 100%;
     }
-
     .bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.4rem 0.5rem;
-      padding: 0.55rem 0.75rem;
+      gap: 0.35rem 0.45rem;
+      padding: 0.5rem 0.7rem;
       background: var(--panel);
       border-bottom: 2px solid var(--line);
     }
@@ -50,18 +43,14 @@
       font-family: var(--font-px);
       font-size: 1.05rem;
       font-weight: 700;
-      letter-spacing: 0.02em;
-      margin-right: 0.35rem;
+      margin-right: 0.25rem;
     }
     .bar h1 em { font-style: normal; color: var(--wire); }
-
     .sep {
-      width: 2px;
-      height: 1.1rem;
+      width: 2px; height: 1.1rem;
       background: var(--line);
-      margin: 0 0.15rem;
+      margin: 0 0.1rem;
     }
-
     button, select {
       font-family: var(--font-ui);
       font-size: 11px;
@@ -69,9 +58,8 @@
       color: var(--ink);
       background: #3a2f48;
       border: 2px solid var(--line);
-      padding: 0.35rem 0.55rem;
+      padding: 0.32rem 0.5rem;
       cursor: pointer;
-      image-rendering: pixelated;
     }
     button:hover, select:hover { border-color: var(--wire); background: #453656; }
     button:active { transform: translateY(1px); }
@@ -82,24 +70,21 @@
     button.on { border-color: var(--allow); color: var(--allow); }
     button.hot { border-color: var(--wire-down); color: #f0b8c8; }
     button:disabled { opacity: 0.35; cursor: not-allowed; }
-
     label.chk {
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: 0.28rem;
       color: var(--dim);
       user-select: none;
     }
     label.chk input { accent-color: var(--wire); }
-
     #wrap {
       position: relative;
       min-height: 0;
       display: grid;
       place-items: center;
       overflow: hidden;
-      background:
-        linear-gradient(180deg, #22182e 0%, var(--bg) 40%, #15101c 100%);
+      background: linear-gradient(180deg, #22182e 0%, var(--bg) 45%, #15101c 100%);
     }
     #wrap::before {
       content: "";
@@ -111,9 +96,8 @@
       background-size: 4px 4px;
       image-rendering: pixelated;
     }
-
     canvas#c {
-      width: min(960px, 100%);
+      width: min(1000px, 100%);
       height: auto;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
@@ -122,17 +106,16 @@
       box-shadow: 0 0 0 2px #0a0810, 8px 8px 0 #0a0810;
       cursor: crosshair;
     }
-
     .foot {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
       gap: 2px;
       background: var(--line);
       border-top: 2px solid var(--line);
     }
     .foot > div {
       background: var(--panel);
-      padding: 0.45rem 0.65rem;
+      padding: 0.4rem 0.6rem;
       min-width: 0;
     }
     .foot .k {
@@ -143,34 +126,27 @@
     }
     .foot .v {
       font-family: var(--font-px);
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 700;
-      margin-top: 0.1rem;
+      margin-top: 0.08rem;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .foot .v.warn { color: var(--deny); }
+    .foot .v.warn { color: #e07060; }
     .foot .v.ok { color: var(--wire); }
     .foot .v.gold { color: var(--allow); }
-
     .hint {
       position: absolute;
-      left: 0.75rem;
-      bottom: 0.75rem;
+      left: 0.7rem;
+      bottom: 0.7rem;
       color: var(--dim);
       font-size: 10px;
       pointer-events: none;
-      max-width: 42ch;
     }
-
     @media (max-width: 640px) {
       .bar h1 { width: 100%; }
       .hint { display: none; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      button { transition: none; }
     }
   </style>
 </head>
@@ -181,14 +157,13 @@
     <button type="button" id="b-req">request</button>
     <button type="button" id="b-tick">tick</button>
     <span class="sep"></span>
-    <button type="button" id="b-part" class="hot">partition n3</button>
+    <button type="button" id="b-add">+ node</button>
+    <button type="button" id="b-sub">− node</button>
+    <span class="sep"></span>
+    <button type="button" id="b-part" class="hot">partition</button>
     <button type="button" id="b-heal">heal</button>
     <button type="button" id="b-kill">kill</button>
-    <select id="kill-sel" aria-label="kill target">
-      <option value="n2">n2</option>
-      <option value="n1">n1</option>
-      <option value="n3">n3</option>
-    </select>
+    <select id="node-sel" aria-label="target node"></select>
     <span class="sep"></span>
     <button type="button" id="b-demo">mesh vs part</button>
     <button type="button" id="b-win">window++</button>
@@ -201,20 +176,23 @@
         <option selected>10</option>
         <option>15</option>
         <option>20</option>
+        <option>40</option>
       </select>
     </label>
   </div>
 
   <div id="wrap">
-    <canvas id="c" width="480" height="270" aria-label="mesh simulation"></canvas>
-    <p class="hint">click a node to request · est = local + fresh peers</p>
+    <canvas id="c" width="500" height="300" aria-label="mesh simulation"></canvas>
+    <p class="hint">click node · +/− grows mesh · fanout stays 2</p>
   </div>
 
   <div class="foot">
+    <div><div class="k">nodes</div><div class="v" id="f-n">3</div></div>
     <div><div class="k">oracle</div><div class="v gold" id="f-or">0</div></div>
     <div><div class="k">overshoot</div><div class="v" id="f-ov">0</div></div>
     <div><div class="k">tick</div><div class="v" id="f-tk">0</div></div>
     <div><div class="k">mesh</div><div class="v ok" id="f-md">full</div></div>
+    <div><div class="k">edges up</div><div class="v" id="f-ed">—</div></div>
     <div><div class="k">local</div><div class="v" id="f-lo">—</div></div>
     <div><div class="k">estimate</div><div class="v" id="f-es">—</div></div>
     <div><div class="k">last</div><div class="v" id="f-ls">—</div></div>
@@ -225,15 +203,16 @@
 (() => {
   "use strict";
 
-  /* ===== domain (mirrors src/node|network|cluster|oracle) ===== */
   const USER = "u1";
   const FANOUT = 2;
   const TTL = 3;
   const DEMO_SEED = 0x90551b;
   const DEMO_N = 30;
+  const MIN_N = 1;
+  const MAX_N = 24;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function rng(seed) {
+  function makeRng(seed) {
     let t = seed >>> 0;
     return () => {
       t += 0x6d2b79f5;
@@ -288,6 +267,8 @@
         receivedTick: atTick,
       });
     }
+    /** Drop views of dead peers (sim convenience; real nodes expire via TTL). */
+    dropPeer(id) { this.peerViews.delete(id); }
     rollover() {
       this.windowStart += 1;
       this.local.clear();
@@ -301,13 +282,15 @@
   class Cluster {
     constructor(ids, limit, seed) {
       this.limit = limit;
-      this.rng = rng(seed);
+      this.rng = makeRng(seed);
       this.oracle = 0;
       this.currentTick = 0;
       this.isolated = null;
       this.nodes = new Map();
       this.edges = new Set();
+      this._seq = 0;
       for (const id of ids) {
+        this._seq = Math.max(this._seq, numOf(id));
         this.nodes.set(id, new Node(id, limit, () => { this.oracle++; }));
       }
       this.linkAll();
@@ -316,6 +299,16 @@
       this.edges.clear();
       const ids = [...this.nodes.keys()];
       for (const a of ids) for (const b of ids) if (a !== b) this.edges.add(a + "->" + b);
+      // re-apply isolation if still live
+      if (this.isolated && this.nodes.has(this.isolated)) {
+        const id = this.isolated;
+        for (const k of [...this.edges]) {
+          const [a, b] = k.split("->");
+          if (a === id || b === id) this.edges.delete(k);
+        }
+      } else {
+        this.isolated = null;
+      }
     }
     canDeliver(a, b) {
       return a !== b && this.nodes.has(a) && this.nodes.has(b) && this.edges.has(a + "->" + b);
@@ -349,24 +342,44 @@
       return del;
     }
     partition(id) {
-      if (!this.nodes.has(id)) return;
+      if (!this.nodes.has(id)) return false;
       this.isolated = id;
-      for (const k of [...this.edges]) {
-        const [a, b] = k.split("->");
-        if (a === id || b === id) this.edges.delete(k);
-      }
+      this.linkAll();
+      return true;
     }
     heal() {
       this.isolated = null;
       this.linkAll();
     }
     kill(id) {
+      if (!this.nodes.has(id)) return false;
       this.nodes.delete(id);
-      for (const k of [...this.edges]) {
-        const [a, b] = k.split("->");
-        if (a === id || b === id) this.edges.delete(k);
-      }
+      for (const n of this.nodes.values()) n.dropPeer(id);
       if (this.isolated === id) this.isolated = null;
+      this.linkAll();
+      return true;
+    }
+    /** Join a new gateway; full-mesh edges among live nodes (minus isolation). */
+    addNode() {
+      if (this.nodes.size >= MAX_N) return null;
+      this._seq += 1;
+      const id = "n" + this._seq;
+      const node = new Node(id, this.limit, () => { this.oracle++; });
+      node.currentTick = this.currentTick;
+      node.windowStart = this.nodes.size
+        ? this.nodes.values().next().value.windowStart
+        : 0;
+      this.nodes.set(id, node);
+      this.linkAll();
+      return id;
+    }
+    /** Remove highest-id live node (not kill-target UI — shrink fleet). */
+    removeLast() {
+      if (this.nodes.size <= MIN_N) return null;
+      const ids = this.live().sort((a, b) => numOf(a) - numOf(b));
+      const id = ids[ids.length - 1];
+      this.kill(id);
+      return id;
     }
     setLimit(n) {
       this.limit = n;
@@ -376,18 +389,30 @@
       for (const n of this.nodes.values()) n.rollover();
     }
     live() { return [...this.nodes.keys()]; }
+    edgeCount() {
+      let n = 0;
+      for (const _ of this.edges) n++;
+      return n;
+    }
   }
 
-  /* ===== pixel canvas ===== */
-  const W = 480, H = 270, PX = 2;
+  function numOf(id) {
+    const m = /^n(\d+)$/.exec(id);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function idsN(n) {
+    return Array.from({ length: n }, (_, i) => "n" + (i + 1));
+  }
+
+  /* ===== canvas ===== */
+  const W = 500, H = 300, PX = 2;
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-
-  // offscreen low-res buffer
   const buf = document.createElement("canvas");
-  buf.width = W / PX;
-  buf.height = H / PX;
+  buf.width = W / PX; // 250
+  buf.height = H / PX; // 150
   const g = buf.getContext("2d");
   g.imageSmoothingEnabled = false;
 
@@ -411,29 +436,69 @@
     panel: "#2a2035",
   };
 
-  const BASE_IDS = ["n1", "n2", "n3"];
-  const LAYOUT = {
-    n1: { x: 48, y: 72 },
-    n2: { x: 148, y: 72 },
-    n3: { x: 98, y: 28 },
-  };
-
-  let cluster = new Cluster(BASE_IDS, 10, DEMO_SEED);
+  let cluster = new Cluster(idsN(3), 10, DEMO_SEED);
+  let layout = {}; // id -> {x,y}
   let rr = 0;
   let running = false;
   let busy = false;
   let lastMsg = "—";
-  let flash = {}; // id -> {c, t}
-  let packets = []; // {x,y,tx,ty,life,max}
+  let flash = {};
+  let packets = [];
   let shake = 0;
   let meshScore = null;
   let partScore = null;
 
   const $ = (id) => document.getElementById(id);
 
-  function limit() { return Number($("sel-limit").value); }
+  function limitVal() { return Number($("sel-limit").value); }
 
-  function reset(seed = DEMO_SEED) {
+  function rebuildLayout() {
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const n = live.length;
+    layout = {};
+    const cx = (buf.width / 2) | 0;
+    const cy = ((buf.height - 14) / 2) | 0;
+    if (n === 1) {
+      layout[live[0]] = { x: cx - 12, y: cy - 10 };
+      return;
+    }
+    // radius grows slowly with n; clamp to canvas
+    const R = Math.min(58, 28 + n * 2.2) | 0;
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      const x = (cx + Math.cos(ang) * R - 12) | 0;
+      const y = (cy + Math.sin(ang) * R * 0.78 - 10) | 0;
+      layout[live[i]] = {
+        x: Math.max(2, Math.min(buf.width - 40, x)),
+        y: Math.max(2, Math.min(buf.height - 40, y)),
+      };
+    }
+  }
+
+  function fillNodeSelect(prefer) {
+    const sel = $("node-sel");
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const cur = prefer && live.includes(prefer) ? prefer : sel.value;
+    sel.innerHTML = "";
+    for (const id of live) {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = id;
+      sel.appendChild(o);
+    }
+    if (live.includes(cur)) sel.value = cur;
+    else if (live.length) sel.value = live[live.length - 1];
+    $("b-add").disabled = live.length >= MAX_N || busy;
+    $("b-sub").disabled = live.length <= MIN_N || busy;
+    $("b-kill").disabled = !live.length || busy;
+    $("b-part").disabled = live.length < 2 || busy;
+  }
+
+  function targetId() {
+    return $("node-sel").value || cluster.live()[0];
+  }
+
+  function reset(n, seed) {
     running = false;
     $("b-run").classList.remove("on");
     $("b-run").textContent = "run";
@@ -441,13 +506,17 @@
     packets = [];
     flash = {};
     meshScore = partScore = null;
-    cluster = new Cluster(BASE_IDS.slice(), limit(), seed);
-    lastMsg = "reset";
+    const count = Math.max(MIN_N, Math.min(MAX_N, n ?? cluster.live().length || 3));
+    cluster = new Cluster(idsN(count), limitVal(), seed ?? DEMO_SEED);
+    rebuildLayout();
+    fillNodeSelect();
+    lastMsg = "reset ×" + count;
     hud();
   }
 
   function hud() {
-    const live = cluster.live();
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    $("f-n").textContent = String(live.length) + " / " + MAX_N;
     $("f-or").textContent = String(cluster.oracle);
     const ov = Math.max(0, cluster.oracle - cluster.limit);
     $("f-ov").textContent = String(ov);
@@ -455,14 +524,32 @@
     $("f-tk").textContent = String(cluster.currentTick);
     const md = cluster.isolated
       ? "cut " + cluster.isolated
-      : live.length < BASE_IDS.length
-        ? "live " + live.join(",")
-        : "full";
+      : "full";
     $("f-md").textContent = md;
     $("f-md").className = "v" + (cluster.isolated ? " warn" : " ok");
-    $("f-lo").textContent = live.map((id) => id + ":" + cluster.nodes.get(id).getLocal()).join(" ");
-    $("f-es").textContent = live.map((id) => id + "=" + cluster.nodes.get(id).estimate()).join(" ");
+    // directed edges / 2 ≈ undirected pairs when full mesh
+    const e = cluster.edgeCount();
+    $("f-ed").textContent = String(e) + " dir";
+    // compact locals when many nodes
+    if (live.length <= 8) {
+      $("f-lo").textContent = live.map((id) => id.replace("n", "") + ":" + cluster.nodes.get(id).getLocal()).join(" ");
+      $("f-es").textContent = live.map((id) => id.replace("n", "") + "=" + cluster.nodes.get(id).estimate()).join(" ");
+    } else {
+      const locs = live.map((id) => cluster.nodes.get(id).getLocal());
+      const ests = live.map((id) => cluster.nodes.get(id).estimate());
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+      const mx = (a) => Math.max(0, ...a);
+      $("f-lo").textContent = "Σ" + sum(locs) + " max" + mx(locs);
+      $("f-es").textContent = "Σest" + sum(ests) + " max" + mx(ests);
+    }
     $("f-ls").textContent = lastMsg;
+  }
+
+  function pos(id) {
+    const p = layout[id];
+    if (!p) return null;
+    if (cluster.isolated === id) return { x: p.x + 10, y: p.y - 6 };
+    return p;
   }
 
   function doRequest(id) {
@@ -473,7 +560,7 @@
     }
     const d = cluster.request(id);
     flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 12 };
-    if (d.allowed) shake = 3;
+    if (d.allowed) shake = 2;
     lastMsg = (d.allowed ? "ALLOW" : "DENY") + " " + id + " e" + d.estimate + " l" + d.local;
     if ($("ck-tick").checked) doTick();
     else hud();
@@ -486,63 +573,45 @@
       const a = pos(d.from), b = pos(d.to);
       if (!a || !b) continue;
       packets.push({
-        x: a.x + 12, y: a.y + 10,
-        tx: b.x + 12, ty: b.y + 10,
+        x: a.x + 12, y: a.y + 8,
+        tx: b.x + 12, ty: b.y + 8,
         life: 0,
-        max: reduceMotion ? 4 : 10 + ((d.n * 0) | 0),
-        n: d.n,
+        max: reduceMotion ? 3 : Math.max(6, 12 - (cluster.live().length >> 2)),
       });
     }
     lastMsg = "tick#" + cluster.currentTick + " +" + del.length + "pkt";
     hud();
   }
 
-  function pos(id) {
-    if (!cluster.nodes.has(id)) return null;
-    const p = LAYOUT[id];
-    if (!p) return null;
-    // shear isolated node
-    if (cluster.isolated === id) return { x: p.x + 18, y: p.y - 8 };
-    return p;
-  }
-
   function nextLive() {
-    const live = cluster.live();
+    const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
     if (!live.length) return null;
     const id = live[rr % live.length];
     rr++;
     return id;
   }
 
-  /* ===== draw helpers (integer pixels on buffer) ===== */
-  function pset(x, y, c) {
-    g.fillStyle = c;
-    g.fillRect(x | 0, y | 0, 1, 1);
-  }
+  /* draw */
   function rect(x, y, w, h, c) {
     g.fillStyle = c;
     g.fillRect(x | 0, y | 0, w | 0, h | 0);
   }
-  function hline(x0, x1, y, c) {
-    if (x1 < x0) [x0, x1] = [x1, x0];
-    rect(x0, y, x1 - x0 + 1, 1, c);
+  function pset(x, y, c) {
+    g.fillStyle = c;
+    g.fillRect(x | 0, y | 0, 1, 1);
   }
-  function vline(x, y0, y1, c) {
-    if (y1 < y0) [y0, y1] = [y1, y0];
-    rect(x, y0, 1, y1 - y0 + 1, c);
-  }
-  // Bresenham
-  function line(x0, y0, x1, y1, c) {
+  function line(x0, y0, x1, y1, c, dash) {
     x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
     let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy;
+    let err = dx + dy, n = 0;
     for (;;) {
-      pset(x0, y0, c);
+      if (!dash || (n & 2) === 0) pset(x0, y0, c);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 >= dy) { err += dy; x0 += sx; }
       if (e2 <= dx) { err += dx; y0 += sy; }
+      n++;
     }
   }
   function text(str, x, y, c) {
@@ -552,130 +621,49 @@
     g.fillText(str, x, y);
   }
 
-  // 16×14 gateway sprite
-  function drawNodeSprite(x, y, id, alive, isolated, fl) {
-    const body = alive ? (fl ? fl : COL.node) : COL.dead;
-    const hi = alive ? COL.nodeHi : "#6a5a72";
-    const dk = alive ? COL.nodeDark : "#3a3045";
-
-    // shadow
-    rect(x + 2, y + 14, 22, 2, "#0a0810");
-
-    // chassis
-    rect(x, y + 2, 24, 12, body);
-    rect(x + 1, y + 3, 22, 2, hi);
-    // vents
-    for (let i = 0; i < 4; i++) rect(x + 3 + i * 5, y + 7, 3, 5, dk);
-    // feet
-    rect(x + 2, y + 14, 4, 2, dk);
-    rect(x + 18, y + 14, 4, 2, dk);
-    // antenna / status LED
-    rect(x + 11, y, 2, 3, isolated ? COL.cut : COL.pkt);
-    pset(x + 11, y, hi);
-    pset(x + 12, y, hi);
-
-    // id plate
-    rect(x + 5, y + 16, 14, 5, COL.panel);
-    text(id, x + 7, y + 16, alive ? COL.ink : COL.dim);
-
-    if (!alive) {
-      // X
-      line(x + 4, y + 4, x + 19, y + 12, COL.cut);
-      line(x + 19, y + 4, x + 4, y + 12, COL.cut);
-    }
+  function drawNode(x, y, id, isolated, fl) {
+    const body = fl || COL.node;
+    const hi = COL.nodeHi;
+    const dk = COL.nodeDark;
+    rect(x + 2, y + 13, 20, 2, "#0a0810");
+    rect(x, y + 2, 22, 11, body);
+    rect(x + 1, y + 3, 20, 2, hi);
+    for (let i = 0; i < 3; i++) rect(x + 3 + i * 6, y + 7, 4, 4, dk);
+    rect(x + 10, y, 2, 3, isolated ? COL.cut : COL.pkt);
+    // label short
+    const label = id.length > 3 ? id.slice(1) : id;
+    rect(x + 4, y + 15, 14, 5, COL.panel);
+    text(label, x + 6, y + 15, COL.ink);
   }
 
   function drawBars(x, y, local, est, lim) {
-    const w = 24;
-    const el = Math.min(1, local / lim);
-    const ee = Math.min(1, est / lim);
-    // track
-    rect(x, y + 22, w, 3, "#0a0810");
-    rect(x, y + 26, w, 3, "#0a0810");
-    rect(x, y + 22, Math.max(0, (w * el) | 0), 3, COL.barL);
-    rect(x, y + 26, Math.max(0, (w * ee) | 0), 3, COL.barE);
-    // limit tick
-    pset(x + w - 1, y + 21, COL.dim);
-    pset(x + w - 1, y + 29, COL.dim);
-  }
-
-  function drawPeerDots(x, y, node) {
-    // small freshness pips under bars
-    let i = 0;
-    for (const [from, s] of node.peerViews) {
-      if (!LAYOUT[from] && !cluster.nodes.has(from)) {
-        // killed peer still in views until stale
-      }
-      const fresh = node.isFresh(s);
-      const px = x + i * 4;
-      const py = y + 31;
-      rect(px, py, 3, 3, fresh ? COL.pkt : COL.dim);
-      if (!fresh) pset(px + 1, py + 1, COL.cut);
-      i++;
-      if (i > 5) break;
-    }
-  }
-
-  function drawWire(a, b, up) {
-    const c = up ? COL.wire : COL.wireDown;
-    // pixel elbow: horizontal then vertical for grid look
-    const mx = ((a.x + b.x) / 2 + 12) | 0;
-    const ay = a.y + 8, by = b.y + 8;
-    const ax = a.x + 12, bx = b.x + 12;
-    if (up) {
-      line(ax, ay, mx, ay, c);
-      line(mx, ay, mx, by, c);
-      line(mx, by, bx, by, c);
-    } else {
-      // dashed feel
-      const pts = [];
-      // sample along same path
-      const path = [[ax, ay], [mx, ay], [mx, by], [bx, by]];
-      for (let s = 0; s < path.length - 1; s++) {
-        const [x0, y0] = path[s], [x1, y1] = path[s + 1];
-        let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-        let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-        let err = dx + dy, x = x0, y = y0, n = 0;
-        for (;;) {
-          if ((n++ & 2) === 0) pset(x, y, c);
-          if (x === x1 && y === y1) break;
-          const e2 = 2 * err;
-          if (e2 >= dy) { err += dy; x += sx; }
-          if (e2 <= dx) { err += dx; y += sy; }
-        }
-      }
-      // cut mark
-      rect(mx - 2, ((ay + by) / 2) | 0, 5, 3, COL.cut);
-    }
+    const w = 22;
+    rect(x, y + 21, w, 2, "#0a0810");
+    rect(x, y + 24, w, 2, "#0a0810");
+    rect(x, y + 21, Math.max(0, (w * Math.min(1, local / lim)) | 0), 2, COL.barL);
+    rect(x, y + 24, Math.max(0, (w * Math.min(1, est / lim)) | 0), 2, COL.barE);
   }
 
   function drawBg() {
     rect(0, 0, buf.width, buf.height, COL.bg);
-    // tile grid
     for (let y = 0; y < buf.height; y += 8) {
       for (let x = 0; x < buf.width; x += 8) {
         if (((x + y) / 8) & 1) pset(x, y, COL.grid);
       }
     }
-    // floor strip
-    rect(0, buf.height - 18, buf.width, 18, "#0e0a14");
-    hline(0, buf.width, buf.height - 18, COL.panel);
-    text("FANOUT 2  TTL 3  U=u1", 4, buf.height - 12, COL.dim);
-    text("L local  E est", 140, buf.height - 12, COL.dim);
+    rect(0, buf.height - 12, buf.width, 12, "#0e0a14");
+    text("N=" + cluster.live().length + " fanout=" + FANOUT + " ttl=" + TTL, 3, buf.height - 8, COL.dim);
   }
 
   function frame() {
-    // animate packets
     for (const p of packets) {
       p.life++;
       const t = Math.min(1, p.life / p.max);
-      // ease
       const e = t * t * (3 - 2 * t);
       p.cx = p.x + (p.tx - p.x) * e;
-      p.cy = p.y + (p.ty - p.y) * e - Math.sin(t * Math.PI) * 6;
+      p.cy = p.y + (p.ty - p.y) * e - Math.sin(t * Math.PI) * 5;
     }
     packets = packets.filter((p) => p.life <= p.max);
-
     for (const id of Object.keys(flash)) {
       flash[id].t--;
       if (flash[id].t <= 0) delete flash[id];
@@ -684,74 +672,60 @@
 
     drawBg();
 
-    // wires among base layout ids that exist or show cut
-    const ids = BASE_IDS;
-    for (let i = 0; i < ids.length; i++) {
-      for (let j = i + 1; j < ids.length; j++) {
-        const a = ids[i], b = ids[j];
-        const pa = LAYOUT[a], pb = LAYOUT[b];
-        const aLive = cluster.nodes.has(a);
-        const bLive = cluster.nodes.has(b);
-        const up = aLive && bLive && (cluster.canDeliver(a, b) || cluster.canDeliver(b, a));
-        // offset draw positions for isolation
-        const da = pos(a) || pa;
-        const db = pos(b) || pb;
-        if (!aLive && !bLive) continue;
-        drawWire(da, db, up);
+    const live = cluster.live();
+    // wires: only undirected pairs among live
+    const many = live.length > 10;
+    for (let i = 0; i < live.length; i++) {
+      for (let j = i + 1; j < live.length; j++) {
+        const a = live[i], b = live[j];
+        const pa = pos(a), pb = pos(b);
+        if (!pa || !pb) continue;
+        const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
+        // skip most up-wires when dense — only draw spokes to keep readable
+        if (many && up && (i + j) % 3 !== 0) continue;
+        const c = up ? COL.wire : COL.wireDown;
+        line(pa.x + 11, pa.y + 7, pb.x + 11, pb.y + 7, c, !up);
       }
     }
 
-    // nodes
-    for (const id of BASE_IDS) {
-      const p = pos(id) || LAYOUT[id];
-      const alive = cluster.nodes.has(id);
+    for (const id of live) {
+      const p = pos(id);
+      if (!p) continue;
       const n = cluster.nodes.get(id);
-      const fl = flash[id]?.c;
-      drawNodeSprite(p.x, p.y, id, alive, cluster.isolated === id, fl);
-      if (alive && n) {
-        drawBars(p.x, p.y, n.getLocal(), n.estimate(), cluster.limit);
-        drawPeerDots(p.x, p.y, n);
-        // numeric
-        text("L" + n.getLocal(), p.x + 26, p.y + 4, COL.barL);
-        text("E" + n.estimate(), p.x + 26, p.y + 10, COL.barE);
+      drawNode(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
+      drawBars(p.x, p.y, n.getLocal(), n.estimate(), cluster.limit);
+      if (live.length <= 12) {
+        text("L" + n.getLocal(), p.x + 24, p.y + 3, COL.barL);
+        text("E" + n.estimate(), p.x + 24, p.y + 9, COL.barE);
       }
     }
 
-    // packets (2×2 sprites)
     for (const p of packets) {
-      const x = p.cx | 0, y = p.cy | 0;
-      rect(x, y, 3, 3, COL.pkt);
-      pset(x + 1, y + 1, COL.ink);
+      rect(p.cx | 0, p.cy | 0, 3, 3, COL.pkt);
+      pset((p.cx | 0) + 1, (p.cy | 0) + 1, COL.ink);
     }
 
-    // scenario scores
     if (meshScore != null || partScore != null) {
-      rect(2, 2, 90, 20, COL.panel);
-      text("mesh " + (meshScore ?? "-"), 4, 4, COL.ink);
-      text("part " + (partScore ?? "-"), 4, 12, partScore != null && meshScore != null && partScore > meshScore ? COL.allow : COL.ink);
+      rect(2, 2, 84, 18, COL.panel);
+      text("mesh " + (meshScore ?? "-"), 4, 3, COL.ink);
+      text("part " + (partScore ?? "-"), 4, 10,
+        partScore != null && meshScore != null && partScore > meshScore ? COL.allow : COL.ink);
     }
 
-    // blit scaled
     ctx.save();
-    if (shake) {
-      ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
-    }
+    if (shake) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(buf, 0, 0, W, H);
     ctx.restore();
-
     requestAnimationFrame(frame);
   }
 
-  /* ===== hit test ===== */
   function canvasToBuf(ev) {
     const r = canvas.getBoundingClientRect();
-    const sx = buf.width / r.width;
-    const sy = buf.height / r.height;
     return {
-      x: (ev.clientX - r.left) * sx,
-      y: (ev.clientY - r.top) * sy,
+      x: (ev.clientX - r.left) * (buf.width / r.width),
+      y: (ev.clientY - r.top) * (buf.height / r.height),
     };
   }
   canvas.addEventListener("click", (ev) => {
@@ -759,24 +733,56 @@
     const { x, y } = canvasToBuf(ev);
     for (const id of cluster.live()) {
       const p = pos(id);
-      if (x >= p.x && x <= p.x + 24 && y >= p.y && y <= p.y + 20) {
+      if (p && x >= p.x && x <= p.x + 22 && y >= p.y && y <= p.y + 18) {
+        $("node-sel").value = id;
         doRequest(id);
         return;
       }
     }
   });
 
-  /* ===== controls ===== */
+  /* controls */
   $("b-req").onclick = () => {
     if (busy) return;
     const id = nextLive();
     if (id) doRequest(id);
   };
   $("b-tick").onclick = () => { if (!busy) doTick(); };
+
+  $("b-add").onclick = () => {
+    if (busy) return;
+    const id = cluster.addNode();
+    if (!id) {
+      lastMsg = "max " + MAX_N;
+      hud();
+      return;
+    }
+    rebuildLayout();
+    fillNodeSelect(id);
+    flash[id] = { c: COL.pkt, t: 16 };
+    lastMsg = "+ " + id + " (N=" + cluster.live().length + ")";
+    hud();
+  };
+
+  $("b-sub").onclick = () => {
+    if (busy) return;
+    const id = cluster.removeLast();
+    if (!id) {
+      lastMsg = "min " + MIN_N;
+      hud();
+      return;
+    }
+    rebuildLayout();
+    fillNodeSelect();
+    lastMsg = "− " + id + " (N=" + cluster.live().length + ")";
+    hud();
+  };
+
   $("b-part").onclick = () => {
-    if (busy || !cluster.nodes.has("n3")) return;
-    cluster.partition("n3");
-    lastMsg = "partition n3";
+    if (busy) return;
+    const id = targetId();
+    if (!cluster.partition(id)) return;
+    lastMsg = "partition " + id;
     hud();
   };
   $("b-heal").onclick = () => {
@@ -787,29 +793,31 @@
   };
   $("b-kill").onclick = () => {
     if (busy) return;
-    const id = $("kill-sel").value;
-    if (!cluster.nodes.has(id)) {
-      lastMsg = id + " already dead";
+    const id = targetId();
+    if (!cluster.kill(id)) {
+      lastMsg = id + " gone";
       hud();
       return;
     }
-    cluster.kill(id);
-    flash[id] = { c: COL.cut, t: 20 };
+    flash[id] = { c: COL.cut, t: 14 };
+    rebuildLayout();
+    fillNodeSelect();
     lastMsg = "kill " + id;
     hud();
   };
   $("b-win").onclick = () => {
     if (busy) return;
     cluster.rollover();
-    lastMsg = "window " + (cluster.nodes.values().next().value?.windowStart ?? "?");
+    lastMsg = "window++";
     hud();
   };
-  $("b-reset").onclick = () => { if (!busy) reset(DEMO_SEED ^ (Date.now() & 0xfff)); };
+  $("b-reset").onclick = () => {
+    if (!busy) reset(cluster.live().length, DEMO_SEED ^ (Date.now() & 0xfff));
+  };
   $("sel-limit").onchange = () => {
-    cluster.setLimit(limit());
+    cluster.setLimit(limitVal());
     hud();
   };
-
   $("b-run").onclick = () => {
     if (busy) return;
     running = !running;
@@ -818,7 +826,7 @@
   };
 
   async function sleep(ms) {
-    return new Promise((r) => setTimeout(r, reduceMotion ? Math.min(ms, 30) : ms));
+    return new Promise((r) => setTimeout(r, reduceMotion ? Math.min(ms, 25) : ms));
   }
 
   $("b-demo").onclick = async () => {
@@ -827,59 +835,60 @@
     running = false;
     $("b-run").classList.remove("on");
     $("b-run").textContent = "run";
+    fillNodeSelect();
     $("b-demo").disabled = true;
-
-    // mesh pass
-    reset(DEMO_SEED);
     $("ck-tick").checked = true;
+
+    // always 3-node demo for fair SPEC compare
+    reset(3, DEMO_SEED);
     lastMsg = "demo mesh…";
     hud();
     for (let i = 0; i < DEMO_N; i++) {
-      const id = BASE_IDS[i % 3];
-      // force request without double-tick from checkbox path: temporarily
+      const id = "n" + ((i % 3) + 1);
       const d = cluster.request(id);
       flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 8 };
       doTick();
-      await sleep(55);
+      await sleep(50);
     }
     meshScore = cluster.oracle;
-    lastMsg = "mesh oracle=" + meshScore;
+    lastMsg = "mesh=" + meshScore;
     hud();
-    await sleep(400);
+    await sleep(350);
 
-    // partition pass
-    cluster = new Cluster(BASE_IDS.slice(), limit(), DEMO_SEED);
+    cluster = new Cluster(idsN(3), limitVal(), DEMO_SEED);
+    rebuildLayout();
+    fillNodeSelect("n3");
     packets = [];
     cluster.partition("n3");
     lastMsg = "demo part…";
     hud();
     for (let i = 0; i < DEMO_N; i++) {
-      const id = BASE_IDS[i % 3];
+      const id = "n" + ((i % 3) + 1);
       const d = cluster.request(id);
       flash[id] = { c: d.allowed ? COL.allow : COL.deny, t: 8 };
       doTick();
-      await sleep(55);
+      await sleep(50);
     }
     partScore = cluster.oracle;
-    const ok = partScore > meshScore;
-    lastMsg = ok
+    lastMsg = partScore > meshScore
       ? "OK part " + partScore + " > mesh " + meshScore
       : "FAIL part " + partScore + " <= mesh " + meshScore;
     hud();
 
     busy = false;
     $("b-demo").disabled = false;
+    fillNodeSelect();
   };
 
-  // auto load
-  let acc = 0;
-  let prev = performance.now();
+  let acc = 0, prev = performance.now();
   function loop(now) {
     const dt = now - prev;
     prev = now;
     if (running && !busy) {
       acc += dt;
-      if (acc > 220) {
+      // slightly slower auto-load when huge so UI stays readable
+      const gap = 180 + cluster.live().length * 8;
+      if (acc > gap) {
         acc = 0;
         const id = nextLive();
         if (id) doRequest(id);
@@ -888,16 +897,15 @@
     requestAnimationFrame(loop);
   }
 
-  // gsap only for button punch (optional polish)
   if (window.gsap && !reduceMotion) {
     document.querySelectorAll("button").forEach((b) => {
       b.addEventListener("click", () => {
-        gsap.fromTo(b, { scale: 0.96 }, { scale: 1, duration: 0.12, ease: "power2.out" });
+        gsap.fromTo(b, { scale: 0.96 }, { scale: 1, duration: 0.1, ease: "power2.out" });
       });
     });
   }
 
-  reset(DEMO_SEED);
+  reset(3, DEMO_SEED);
   requestAnimationFrame(frame);
   requestAnimationFrame(loop);
 })();
