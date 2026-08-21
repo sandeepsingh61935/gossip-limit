@@ -204,6 +204,11 @@
     table.matrix th.rowhead { z-index: 3; }
     table.matrix td.num { font-variant-numeric: tabular-nums; color: var(--ink); }
     table.matrix td.zero { color: #5a4a68; }
+    table.matrix td.flash {
+      background: rgba(126, 200, 255, 0.28);
+      color: var(--gsp);
+      font-weight: 700;
+    }
     table.matrix tr.cool td.rowhead { color: var(--cool); }
     table.matrix tr.lim td.rowhead { color: var(--deny); }
     table.matrix .st {
@@ -266,6 +271,7 @@
     <button type="button" id="b-reset">reset</button>
     <span class="sep"></span>
     <label class="chk"><input type="checkbox" id="ck-tick" checked /> tick/req</label>
+    <label class="chk" title="dim requests; emphasize gossip edges/packets"><input type="checkbox" id="ck-gsp" /> focus gossip</label>
     <label class="chk">route
       <select id="sel-route">
         <option value="random" selected>random</option>
@@ -302,13 +308,15 @@
     <div><div class="k">tick</div><div class="v" id="m-tk">0</div></div>
     <div><div class="k">mesh</div><div class="v ok" id="m-md">full</div></div>
     <div><div class="k">last</div><div class="v" id="m-ls">—</div></div>
+    <div style="grid-column: 1 / -1"><div class="k">gossip tape (fanout targets)</div><div class="v ok" id="m-tape" style="font-size:0.85rem;font-family:var(--font);font-weight:600">—</div></div>
   </div>
 
   <div class="drawer">
     <div class="drawer-head">
-      <span>per-node <strong>local[user]</strong> · client cool-off is sim-side (not in estimate)</span>
+      <span>per-node <strong>local[user]</strong> · cool-off is client-side</span>
       <span>focus <strong id="d-focus">—</strong></span>
       <span>window <strong id="d-win">0</strong></span>
+      <span>tick = slow-mo gossip round</span>
     </div>
     <div class="drawer-body" id="drawer-body">
       <div class="empty-hint">run the sim — matrix fills as users join</div>
@@ -696,6 +704,24 @@
   let loadRng = makeRng(0xA11ce);
   let tableDirty = true;
   let lastTableHtml = "";
+  /** @type {Map<string, number>} edgeKey "a|b" -> frames left */
+  let edgeGlow = new Map();
+  /** @type {Map<string, number>} nodeId -> frames left (send cyan / recv white-ish) */
+  let sendPulse = new Map();
+  let recvPulse = new Map();
+  /** @type {Map<string, number>} nodeId -> frames for estimate bar twitch */
+  let barTwitch = new Map();
+  /** @type {Map<string, number>} "nodeId|userId" -> frames for matrix cell flash */
+  let cellFlash = new Map();
+  let gossipTape = "—";
+  let gspSlowMo = false; // next tick exaggerated (manual tick button)
+
+  function edgeKey(a, b) {
+    return a < b ? a + "|" + b : b + "|" + a;
+  }
+  function focusGossip() {
+    return $("ck-gsp") && $("ck-gsp").checked;
+  }
 
   const $ = (id) => document.getElementById(id);
   function limitVal() { return Number($("sel-limit").value); }
@@ -777,6 +803,12 @@
     packets = [];
     pendingArrivals = [];
     flash = {};
+    edgeGlow = new Map();
+    sendPulse = new Map();
+    recvPulse = new Map();
+    barTwitch = new Map();
+    cellFlash = new Map();
+    gossipTape = "—";
     meshScore = partScore = null;
     clients = new Map();
     userSeq = 0;
@@ -837,6 +869,7 @@
     $("m-md").textContent = cluster.isolated ? "cut " + cluster.isolated : routeMode();
     $("m-md").className = "v" + (cluster.isolated ? " warn" : " ok");
     $("m-ls").textContent = lastMsg;
+    $("m-tape").textContent = gossipTape;
     $("d-focus").textContent = focusUser;
     $("d-win").textContent = String(cluster.windowId());
   }
@@ -873,7 +906,10 @@
         const est = n.estimate(c.userId);
         sumL += loc;
         if (est > maxE) maxE = est;
-        const cls = loc === 0 ? "num zero" : "num";
+        const flashKey = id + "|" + c.userId;
+        const flashing = (cellFlash.get(flashKey) || 0) > 0;
+        let cls = loc === 0 ? "num zero" : "num";
+        if (flashing && c.userId === focusUser) cls += " flash";
         html += '<td class="' + cls + '" title="est ' + est + '">' + loc + "</td>";
       }
       html += '<td class="num">' + sumL + "</td>";
@@ -1004,20 +1040,96 @@
     else hud();
   }
 
-  function doTick() {
+  /**
+   * One gossip round with visible fanout.
+   * @param {{ slow?: boolean }} [opts] slow = exaggerated (manual Tick)
+   */
+  function doTick(opts) {
+    opts = opts || {};
+    const slow = !!(opts.slow || gspSlowMo) && !reduceMotion;
+    gspSlowMo = false;
+
+    // snapshot estimates for focus user before ingest (bar twitch detect)
+    const fu = focusUser;
+    const estBefore = new Map();
+    if (clients.has(fu)) {
+      for (const id of cluster.live()) {
+        estBefore.set(id, cluster.nodes.get(id).estimate(fu));
+      }
+    }
+
     const del = cluster.tick();
+
+    // group deliveries by sender for tape: n2→n1,n3
+    /** @type {Map<string, string[]>} */
+    const byFrom = new Map();
     for (const d of del) {
-      meterHit("gsp");
+      if (!byFrom.has(d.from)) byFrom.set(d.from, []);
+      byFrom.get(d.from).push(d.to);
+    }
+    const tapeParts = [];
+    for (const [from, tos] of byFrom) {
+      tapeParts.push(from + "→" + tos.join(","));
+      sendPulse.set(from, slow ? 28 : 16);
+      for (const to of tos) {
+        recvPulse.set(to, slow ? 24 : 14);
+        edgeGlow.set(edgeKey(from, to), slow ? 36 : 22); // ~300ms+ at 60fps
+      }
+    }
+    gossipTape = tapeParts.length ? tapeParts.join("  ·  ") : "(no deliveries)";
+
+    // estimate twitch + matrix flash for focus user
+    if (clients.has(fu)) {
+      for (const id of cluster.live()) {
+        const after = cluster.nodes.get(id).estimate(fu);
+        const before = estBefore.get(id) ?? after;
+        if (after !== before) {
+          barTwitch.set(id, slow ? 22 : 12);
+          cellFlash.set(id + "|" + fu, slow ? 30 : 18);
+          tableDirty = true;
+        }
+      }
+    }
+
+    // packets: sample if dense mesh
+    let list = del.slice();
+    const nLive = cluster.live().length;
+    const cap = nLive > 8 ? Math.max(8, nLive * 2) : list.length;
+    if (list.length > cap) {
+      // keep random sample but prefer diversity of senders
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = (loadRng() * (i + 1)) | 0;
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      list = list.slice(0, cap);
+    }
+
+    for (let i = 0; i < del.length; i++) meterHit("gsp");
+
+    const flight = slow ? (reduceMotion ? 10 : 28) : (reduceMotion ? 6 : 14);
+    for (const d of list) {
       const a = gwPos(d.from), b = gwPos(d.to);
       if (!a || !b) continue;
+      // payload weight = total counters in outbound (approx epidemic mass)
+      const node = cluster.nodes.get(d.from);
+      let weight = 0;
+      if (node) for (const v of node.local.values()) weight += v;
       packets.push({
         kind: "gsp",
-        x: a.x + 16, y: a.y + 10,
-        tx: b.x + 16, ty: b.y + 10,
-        life: 0, max: reduceMotion ? 5 : 11,
+        x: a.x + 15, y: a.y + 12,
+        tx: b.x + 15, ty: b.y + 12,
+        life: 0,
+        max: flight,
+        weight,
+        from: d.from,
+        to: d.to,
+        // quadratic arc control (perpendicular lift)
+        lift: slow ? 18 : 12,
       });
     }
-    lastMsg = "tick#" + cluster.currentTick + " gsp x" + del.length;
+
+    lastMsg = "tick#" + cluster.currentTick + " fanout pushes x" + del.length +
+      (list.length < del.length ? " (shown " + list.length + ")" : "");
     tableDirty = true;
     hud();
   }
@@ -1076,26 +1188,42 @@
   }
 
   function drawGateway(x, y, id, isolated, fl) {
+    const sending = (sendPulse.get(id) || 0) > 0;
+    const recv = (recvPulse.get(id) || 0) > 0;
+    // pulse rings (gossip activity)
+    if (sending) {
+      rect(x - 2, y + 1, 34, 2, C.gsp);
+      rect(x - 2, y + 1, 2, 28, C.gsp);
+      rect(x + 30, y + 1, 2, 28, C.gsp);
+    }
+    if (recv) {
+      rect(x - 1, y + 26, 32, 2, "#d0ecff");
+    }
     rect(x + 2, y + 26, 28, 2, "#06040a");
-    rect(x, y + 3, 30, 23, fl || C.gw);
+    let body = fl || C.gw;
+    if (!fl && sending) body = "#c8d8f0";
+    if (!fl && recv && !sending) body = "#e0d0a8";
+    rect(x, y + 3, 30, 23, body);
     rect(x + 2, y + 5, 26, 3, C.gwHi);
     for (let i = 0; i < 3; i++) {
       rect(x + 4 + i * 8, y + 11, 6, 10, C.gwDk);
-      pset(x + 6 + i * 8, y + 13, fl || C.gsp);
+      pset(x + 6 + i * 8, y + 13, fl || (sending ? C.gsp : C.gsp));
     }
-    rect(x + 13, y, 4, 4, isolated ? C.cut : C.gsp);
+    rect(x + 13, y, 4, 4, isolated ? C.cut : (sending ? "#fff" : C.gsp));
     rect(x + 5, y + 29, 20, 8, C.panel2);
     blit(id, x + 7, y + 31, C.ink, 1);
   }
 
-  function drawBars(x, y, local, est, lim) {
+  function drawBars(x, y, local, est, lim, nodeId) {
     const w = 30;
+    const twitch = (barTwitch.get(nodeId) || 0) > 0;
+    const oy = twitch ? -1 : 0;
     rect(x, y + 39, w, 3, "#06040a");
-    rect(x, y + 44, w, 3, "#06040a");
+    rect(x, y + 44 + oy, w, 3 + (twitch ? 1 : 0), twitch ? C.gsp : "#06040a");
     rect(x, y + 39, Math.max(0, ((local / lim) * w) | 0), 3, C.barL);
-    rect(x, y + 44, Math.max(0, ((est / lim) * w) | 0), 3, C.barE);
+    rect(x, y + 44 + oy, Math.max(0, ((est / lim) * w) | 0), 3 + (twitch ? 1 : 0), twitch ? "#9fdfff" : C.barE);
     blit("L" + local, x - 1, y + 49, C.barL, 1);
-    blit("E" + est, x + 14, y + 49, C.barE, 1);
+    blit("E" + est, x + 14, y + 49, twitch ? C.gsp : C.barE, 1);
   }
 
   function drawBg() {
@@ -1108,14 +1236,39 @@
 
   function drawRingWires() {
     const live = cluster.live().sort((a, b) => numOf(a) - numOf(b));
+    const dimReq = focusGossip();
+    // base ring (topology)
     for (let i = 0; i < live.length; i++) {
       if (live.length < 2) break;
       const a = live[i], b = live[(i + 1) % live.length];
       const pa = gwPos(a), pb = gwPos(b);
       if (!pa || !pb) continue;
       const up = cluster.canDeliver(a, b) || cluster.canDeliver(b, a);
-      line(pa.x + 15, pa.y + 14, pb.x + 15, pb.y + 14, up ? C.wire : C.cut, true);
+      const base = up ? (dimReq ? "#2a5a54" : C.wire) : C.cut;
+      line(pa.x + 15, pa.y + 14, pb.x + 15, pb.y + 14, base, true);
     }
+    // hot edges from this tick's fanout (bright cyan, thick)
+    for (const [ek, frames] of edgeGlow) {
+      if (frames <= 0) continue;
+      const [a, b] = ek.split("|");
+      const pa = gwPos(a), pb = gwPos(b);
+      if (!pa || !pb) continue;
+      const bright = frames > 10 ? "#b8ecff" : C.gsp;
+      line(pa.x + 15, pa.y + 14, pb.x + 15, pb.y + 14, bright, true);
+      // double stroke
+      line(pa.x + 16, pa.y + 15, pb.x + 16, pb.y + 15, bright, false);
+    }
+  }
+
+  /** Quadratic point for gossip arc */
+  function quad(x0, y0, x1, y1, t, lift) {
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2 - lift;
+    const u = 1 - t;
+    return {
+      x: u * u * x0 + 2 * u * t * mx + t * t * x1,
+      y: u * u * y0 + 2 * u * t * my + t * t * y1,
+    };
   }
 
   function frame(now) {
@@ -1148,11 +1301,27 @@
       p.life++;
       const t = Math.min(1, p.life / p.max);
       const e = t * t * (3 - 2 * t);
-      const lift = p.kind === "gsp" ? Math.sin(t * Math.PI) * 7 : Math.sin(t * Math.PI) * 3;
-      p.cx = p.x + (p.tx - p.x) * e;
-      p.cy = p.y + (p.ty - p.y) * e - lift;
+      if (p.kind === "gsp") {
+        const q = quad(p.x, p.y, p.tx, p.ty, e, p.lift || 12);
+        p.cx = q.x;
+        p.cy = q.y;
+      } else {
+        const lift = Math.sin(t * Math.PI) * 3;
+        p.cx = p.x + (p.tx - p.x) * e;
+        p.cy = p.y + (p.ty - p.y) * e - lift;
+      }
     }
     packets = packets.filter((p) => p.life <= p.max);
+
+    // decay glow maps
+    for (const m of [edgeGlow, sendPulse, recvPulse, barTwitch, cellFlash]) {
+      for (const [k, v] of m) {
+        if (v <= 1) m.delete(k);
+        else m.set(k, v - 1);
+      }
+    }
+    if (cellFlash.size) tableDirty = true;
+
     for (const id of Object.keys(flash)) {
       flash[id].t--;
       if (flash[id].t <= 0) delete flash[id];
@@ -1160,13 +1329,16 @@
     if (shake > 0) shake--;
     for (const c of clients.values()) if (c.lit > 0) c.lit--;
 
+    const dimReq = focusGossip();
     drawBg();
-    blit("USERS", 8, 6, C.user, 1);
+    blit("USERS", 8, 6, dimReq ? "#4a6a40" : C.user, 1);
     blit("FLEET", ZONE.fleetCx - 14, 6, C.gw, 1);
-    line(50, 108, 92, 108, C.req, true);
-    blit(">", 86, 104, C.req, 1);
-    line(124, 108, 168, 108, C.req, true);
-    blit(">", 162, 104, C.req, 1);
+    blit("GOSSIP", ZONE.fleetCx + 20, 6, C.gsp, 1);
+    const arrC = dimReq ? "#6a5a30" : C.req;
+    line(50, 108, 92, 108, arrC, true);
+    blit(">", 86, 104, arrC, 1);
+    line(124, 108, 168, 108, arrC, true);
+    blit(">", 162, 104, arrC, 1);
 
     for (const c of clients.values()) {
       if (c.slot < 0) continue;
@@ -1185,20 +1357,35 @@
       drawGateway(p.x, p.y, id, cluster.isolated === id, flash[id]?.c);
       const loc = fu ? n.getLocal(fu) : 0;
       const est = fu ? n.estimate(fu) : 0;
-      drawBars(p.x, p.y, loc, est, cluster.limit);
+      drawBars(p.x, p.y, loc, est, cluster.limit, id);
     }
 
+    // draw request packets first (under), gossip on top
     for (const p of packets) {
+      if (p.kind !== "req" && p.kind !== "dec") continue;
+      if (dimReq && p.kind === "req") continue; // hide requests in focus-gossip mode
       const x = p.cx | 0, y = p.cy | 0;
       if (p.kind === "req") {
-        rect(x, y, 5, 5, C.req);
-        pset(x + 2, y + 2, C.ink);
-      } else if (p.kind === "gsp") {
-        rect(x, y, 5, 5, C.gsp);
-        rect(x + 1, y + 1, 3, 3, C.ink);
+        // gold diamond
+        pset(x + 2, y, C.req); pset(x + 1, y + 1, C.req); pset(x + 2, y + 1, C.ink); pset(x + 3, y + 1, C.req);
+        pset(x, y + 2, C.req); pset(x + 1, y + 2, C.req); pset(x + 2, y + 2, C.req); pset(x + 3, y + 2, C.req); pset(x + 4, y + 2, C.req);
+        pset(x + 1, y + 3, C.req); pset(x + 2, y + 3, C.req); pset(x + 3, y + 3, C.req);
+        pset(x + 2, y + 4, C.req);
       } else if (p.kind === "dec") {
         rect(x, y, 7, 7, p.ok ? C.allow : C.deny);
         blit(p.ok ? "A" : "D", x + 1, y + 1, C.panel, 1);
+      }
+    }
+    for (const p of packets) {
+      if (p.kind !== "gsp") continue;
+      const x = p.cx | 0, y = p.cy | 0;
+      // cyan chip with G + weight
+      rect(x - 1, y - 1, 11, 9, "#0a1820");
+      rect(x, y, 9, 7, C.gsp);
+      blit("G", x + 1, y + 1, C.panel, 1);
+      if (p.weight != null && p.weight > 0) {
+        const wlabel = p.weight > 99 ? "99" : String(p.weight);
+        blit(wlabel, x + 10, y + 1, C.gsp, 1);
       }
     }
 
@@ -1248,7 +1435,11 @@
   });
 
   $("b-req").onclick = () => { if (!busy) fireRequest({}); };
-  $("b-tick").onclick = () => { if (!busy) doTick(); };
+  $("b-tick").onclick = () => {
+    if (busy) return;
+    // manual tick = exaggerated slow-mo gossip teaching beat
+    doTick({ slow: true });
+  };
   $("b-add").onclick = () => {
     if (busy) return;
     const id = cluster.addNode();
