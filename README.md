@@ -41,10 +41,16 @@ More detail: [docs/architecture.md](./docs/architecture.md)
 
 ## Compare results
 
-Identical synthetic load on both paths. Overshoot = `Σ_u max(0, allows_u − L)` (per-user), not `totalAllows − L`.  
-Not production WAN RTT or multi-AZ cost.
+Identical synthetic `LoadEvent` stream · in-process sim · **not** production WAN RTT or multi-AZ cost.  
+Overshoot = `Σ_u max(0, allows_u − L)` (per-user), not `totalAllows − L`.
 
-### Parameters
+```bash
+npm run compare -- --requests 200 --seeds 5          # memory store
+npm run compare:redis -- --requests 200 --seeds 5    # real Redis when up
+# UI: npm run dev:redis → docs/sim-dual.html → Run bench
+```
+
+### Locked parameters
 
 | Param | Value |
 |-------|------:|
@@ -53,17 +59,11 @@ Not production WAN RTT or multi-AZ cost.
 | requests N | 200 |
 | LB | random |
 | seed (primary) | `0x90551b` |
-| multi-seed R | 5 (memory) / 3 (Redis check) |
-| runtime | Node v24 · linux · local |
-
-Re-run:
-
-```bash
-npm run compare -- --requests 200 --seeds 5
-npm run compare:redis -- --requests 200 --seeds 5
-```
+| multi-seed R | 5 (memory run below) / 3 (Redis run) |
 
 ### Primary matrix (memory store)
+
+Machine: Node v24 · linux · local · date captured with project finish run.
 
 | scenario | gAllow | cAllow | gOver Σ/max | cOver Σ/max | gDeny% | cDeny% | gMsgs | storeOps | p99g ms | p99c ms |
 |----------|-------:|-------:|------------:|------------:|-------:|-------:|------:|---------:|--------:|--------:|
@@ -75,39 +75,38 @@ npm run compare:redis -- --requests 200 --seeds 5
 | slow store 25ms | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0.01 | **~26.4** |
 | slow store 5ms | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0 | **~5.3** |
 
-### Multi-seed stability (R=5)
+### Multi-seed stability (R=5, N≤80 for speed on seed sweep)
 
-Seed sweep uses N≤80 for speed; shape matches the primary run.
+| scenario | gAllow mean [min,max] | cAllow | gOver mean [min,max] | cOver |
+|----------|----------------------:|-------:|---------------------:|------:|
+| mesh-uniform | 50 [50,50] | 50 | 0 [0,0] | 0 |
+| mesh-hot | 10 [10,10] | 10 | 0 [0,0] | 0 |
+| **part-heal** | **19.8 [19,20]** | **10** | **9.8 [9,10]** | **0** |
+| store-down | 50 | 0 | 0 | 0 |
+| slow-25ms | 50 | 50 | 0 | 0 |
 
-| scenario | gAllow mean [min,max] | cAllow mean [min,max] | gOver mean [min,max] | cOver mean [min,max] |
-|----------|----------------------:|----------------------:|---------------------:|---------------------:|
-| mesh-uniform | 50 [50,50] | 50 [50,50] | 0 [0,0] | 0 [0,0] |
-| mesh-hot | 10 [10,10] | 10 [10,10] | 0 [0,0] | 0 [0,0] |
-| **part-heal** | **19.8 [19,20]** | **10 [10,10]** | **9.8 [9,10]** | **0 [0,0]** |
-| store-down | 50 [50,50] | 0 [0,0] | 0 [0,0] | 0 [0,0] |
-| slow-25ms | 50 [50,50] | 50 [50,50] | 0 [0,0] | 0 [0,0] |
+### Redis backend (same matrix, N=200, R=3 seeds)
 
-### Redis backend (same matrix, N=200)
-
-Same outcome shape on real Redis. Healthy central p99 ~0.3ms (local); slow-store still ~26ms at 25ms inject.
+Same outcome shape; central p99 rises slightly (~0.3ms) vs memory (~0.01ms) on healthy paths. Injected slow-store still dominates (~26ms @ 25ms delay).
 
 | headline | gossip | central (Redis) |
 |----------|--------|-----------------|
 | part-heal overshoot | **10** during cut, **0** after heal | **0** always |
 | store-down allows | continues (~50) | **0** (fail-closed) |
-| cost | ~6 gossip msgs / admit | **1** store op / admit |
+| cost model | ~6 gossip msgs/admit (fanout mesh) | **1** store op/admit |
 
-### How to read
+### Tradeoff map (system-design axes)
 
-| Axis | Evidence |
-|------|----------|
-| Safety | part-heal: gossip overshoots under cut; central stays at 0 |
-| Availability | store-down: central allow 0; gossip still admits |
-| Cost | gMsgs vs storeOps columns |
-| Latency | slow-store p99 on central only |
-| Fairness | same LoadEvents and params both paths |
+| Axis | Scenario evidence | Gossip | Central |
+|------|-------------------|--------|---------|
+| **Consistency / safety** | part-heal, mesh | overshoot under cut | overshoot 0 while store up |
+| **Availability** | store-down | keeps admitting | fail-closed (0 allows) |
+| **Partition behavior** | part-heal during/after | overshoot during only | unchanged total cap |
+| **Coordination cost** | mesh cost columns | ~6 msgs/admit | 1 store op/admit |
+| **Latency cost** | slow-5ms / slow-25ms | ~0 in-process | ~delay + overhead |
+| **Fairness of A/B** | all rows | same LoadEvents + params | same LoadEvents + params |
 
-Notes and extras: [docs/compare-results.md](./docs/compare-results.md)
+Source write-up: [docs/compare-results.md](./docs/compare-results.md)
 
 ## Microbench (in-process ops/s)
 
