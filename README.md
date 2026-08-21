@@ -41,26 +41,77 @@ More detail: [docs/architecture.md](./docs/architecture.md)
 
 ## Compare results
 
-Params: **3 nodes · limit L=10 · N=200 requests · LB=random · seed `0x90551b`**  
-Overshoot = Σ per user max(0, allows − L).
+Identical synthetic load on both paths. Overshoot = `Σ_u max(0, allows_u − L)` (per-user), not `totalAllows − L`.  
+Not production WAN RTT or multi-AZ cost.
 
-| Scenario | Gossip | Central | What it shows |
-|----------|--------|---------|----------------|
-| Mesh / uniform | overshoot **0** | overshoot **0** | Baseline under same load |
-| Hot-key 80% | overshoot **0** | overshoot **0** | Skewed traffic, still capped on central |
-| **Partition → heal** | allow 20, **overshoot 10** (during cut; 0 after) | allow 10, **overshoot 0** | Gossip over-admits while split |
-| **Store down** | still admits | **allow 0** | Central unavailable → deny all |
-| Slow store 25ms | p99 ~0 | p99 **~26ms** | Store latency hits central only |
+### Parameters
 
-**Cost (mesh):** ~6 gossip messages / admit vs **1** store op / admit.
+| Param | Value |
+|-------|------:|
+| nodes | n1, n2, n3 |
+| limit L | 10 |
+| requests N | 200 |
+| LB | random |
+| seed (primary) | `0x90551b` |
+| multi-seed R | 5 (memory) / 3 (Redis check) |
+| runtime | Node v24 · linux · local |
 
-**Multi-seed (R=5), partition-heal:** gossip overshoot 9.8 [9,10] · central 0 [0,0].
+Re-run:
 
-Full tables: [docs/compare-results.md](./docs/compare-results.md) · re-run: `npm run compare -- --requests 200 --seeds 5`
+```bash
+npm run compare -- --requests 200 --seeds 5
+npm run compare:redis -- --requests 200 --seeds 5
+```
+
+### Primary matrix (memory store)
+
+| scenario | gAllow | cAllow | gOver Σ/max | cOver Σ/max | gDeny% | cDeny% | gMsgs | storeOps | p99g ms | p99c ms |
+|----------|-------:|-------:|------------:|------------:|-------:|-------:|------:|---------:|--------:|--------:|
+| mesh / uniform | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0.02 | ~0.01 |
+| mesh / hot-key 80% | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0 | ~0 |
+| **partition then heal** | **20** | **10** | **10/10** | **0/0** | 90% | 95% | 800 | 200 | ~0.01 | ~0.02 |
+| → during cut / after heal | | | **d=10 / a=0** | d=0 / a=0 | | | | | | |
+| store down | 50 | **0** | 0/0 | 0/0 | 75% | **100%** | 1200 | 200 | ~0 | ~0 |
+| slow store 25ms | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0.01 | **~26.4** |
+| slow store 5ms | 50 | 50 | 0/0 | 0/0 | 75% | 75% | 1200 | 200 | ~0 | **~5.3** |
+
+### Multi-seed stability (R=5)
+
+Seed sweep uses N≤80 for speed; shape matches the primary run.
+
+| scenario | gAllow mean [min,max] | cAllow mean [min,max] | gOver mean [min,max] | cOver mean [min,max] |
+|----------|----------------------:|----------------------:|---------------------:|---------------------:|
+| mesh-uniform | 50 [50,50] | 50 [50,50] | 0 [0,0] | 0 [0,0] |
+| mesh-hot | 10 [10,10] | 10 [10,10] | 0 [0,0] | 0 [0,0] |
+| **part-heal** | **19.8 [19,20]** | **10 [10,10]** | **9.8 [9,10]** | **0 [0,0]** |
+| store-down | 50 [50,50] | 0 [0,0] | 0 [0,0] | 0 [0,0] |
+| slow-25ms | 50 [50,50] | 50 [50,50] | 0 [0,0] | 0 [0,0] |
+
+### Redis backend (same matrix, N=200)
+
+Same outcome shape on real Redis. Healthy central p99 ~0.3ms (local); slow-store still ~26ms at 25ms inject.
+
+| headline | gossip | central (Redis) |
+|----------|--------|-----------------|
+| part-heal overshoot | **10** during cut, **0** after heal | **0** always |
+| store-down allows | continues (~50) | **0** (fail-closed) |
+| cost | ~6 gossip msgs / admit | **1** store op / admit |
+
+### How to read
+
+| Axis | Evidence |
+|------|----------|
+| Safety | part-heal: gossip overshoots under cut; central stays at 0 |
+| Availability | store-down: central allow 0; gossip still admits |
+| Cost | gMsgs vs storeOps columns |
+| Latency | slow-store p99 on central only |
+| Fairness | same LoadEvents and params both paths |
+
+Notes and extras: [docs/compare-results.md](./docs/compare-results.md)
 
 ## Microbench (in-process ops/s)
 
-Single-process TypeScript cost of the cluster facade — **not** multi-host latency or Redis QPS. Snapshot: [docs/bench.md](./docs/bench.md).
+Single-process TypeScript cost of the cluster facade — not multi-host latency or Redis QPS. Full snapshot: [docs/bench.md](./docs/bench.md).
 
 | Workload | mean | ops/s |
 |----------|------|------:|
