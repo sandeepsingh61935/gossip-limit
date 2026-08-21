@@ -5,496 +5,437 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>gossip-limit — Architecture Viewer</title>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script src="./architecture-diagrams.js"></script>
 <style>
   :root {
-    --bg: #0f1419;
-    --panel: #1a2332;
-    --panel2: #243044;
-    --border: #2d3a4f;
-    --text: #e7ecf3;
-    --muted: #8b9bb4;
-    --accent: #5b9fd4;
-    --accent2: #3d7aab;
-    --ok: #3dd68c;
-    --danger: #f07178;
-    --shadow: 0 8px 32px rgba(0,0,0,.35);
-    --toolbar-h: 48px;
+    --bg: #0b1220;
+    --panel: #111827;
+    --panel2: #1f2937;
+    --border: #374151;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --accent2: #0369a1;
   }
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-    height: 100%;
-  }
-  body { display: flex; flex-direction: column; min-height: 100vh; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
 
-  header.app {
-    flex: 0 0 auto;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
-    padding: 12px 18px;
-    background: linear-gradient(180deg, #1a2332, #141c28);
-    border-bottom: 1px solid var(--border);
-    position: sticky; top: 0; z-index: 50;
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); z-index: 5;
   }
-  header h1 {
-    font-size: 1.05rem; font-weight: 600; margin: 0;
-    letter-spacing: -0.02em;
-  }
+  header h1 { margin: 0; font-size: 1rem; font-weight: 650; }
   header h1 span { color: var(--accent); font-weight: 500; }
-  header .meta { color: var(--muted); font-size: 0.8rem; }
-  header a { color: var(--accent); text-decoration: none; }
-  header a:hover { text-decoration: underline; }
+  header .meta { color: var(--muted); font-size: .78rem; }
+  header .links { margin-left: auto; display: flex; gap: 12px; }
+  header a { color: var(--accent); text-decoration: none; font-size: .8rem; }
 
-  .layout {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 280px 1fr;
-    min-height: 0;
-  }
-  @media (max-width: 860px) {
+  .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr; }
+  @media (max-width: 840px) {
     .layout { grid-template-columns: 1fr; }
-    nav.toc { max-height: 200px; border-right: none; border-bottom: 1px solid var(--border); }
+    nav { max-height: 30vh; border-right: none !important; border-bottom: 1px solid var(--border); }
   }
 
-  nav.toc {
-    overflow: auto;
-    background: var(--panel);
-    border-right: 1px solid var(--border);
-    padding: 12px 0;
+  nav { overflow: auto; background: var(--panel); border-right: 1px solid var(--border); }
+  nav .sec {
+    font-size: .65rem; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); font-weight: 700; padding: 14px 14px 4px;
   }
-  nav.toc .sec {
-    font-size: 0.68rem; text-transform: uppercase; letter-spacing: .08em;
-    color: var(--muted); padding: 12px 16px 4px; font-weight: 600;
-  }
-  nav.toc button {
-    display: block; width: 100%; text-align: left;
-    background: transparent; border: none; color: var(--text);
-    padding: 8px 16px; font-size: 0.82rem; cursor: pointer;
+  nav button {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    color: var(--text); padding: 8px 14px; font: inherit; font-size: .8rem; cursor: pointer;
     border-left: 3px solid transparent;
   }
-  nav.toc button:hover { background: var(--panel2); }
-  nav.toc button.active {
-    background: var(--panel2);
-    border-left-color: var(--accent);
-    color: #fff;
-  }
-  nav.toc button .kind {
-    display: block; font-size: 0.68rem; color: var(--muted); margin-top: 2px;
-  }
+  nav button:hover { background: var(--panel2); }
+  nav button.active { background: var(--panel2); border-left-color: var(--accent); }
+  nav button .k { display: block; color: var(--muted); font-size: .68rem; margin-top: 2px; }
 
-  main.stage {
-    display: flex; flex-direction: column;
-    min-width: 0; min-height: 0;
-    height: calc(100vh - 57px);
-  }
-
+  main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .toolbar {
-    flex: 0 0 var(--toolbar-h);
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    padding: 8px 14px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
-  .toolbar .title {
-    flex: 1 1 auto;
-    font-size: 0.92rem; font-weight: 600;
-    min-width: 140px;
-  }
-  .toolbar .title small {
-    display: block; font-weight: 400; color: var(--muted); font-size: 0.72rem;
-  }
+  .toolbar .t { flex: 1 1 180px; font-weight: 600; font-size: .9rem; min-width: 0; }
+  .toolbar .t small { display: block; color: var(--muted); font-weight: 400; font-size: .72rem; }
   .btn {
-    appearance: none;
-    background: var(--panel2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 11px;
-    font-size: 0.78rem;
-    cursor: pointer;
-    font-family: inherit;
+    border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: .78rem; cursor: pointer;
   }
-  .btn:hover { border-color: var(--accent); color: #fff; }
-  .btn:active { transform: translateY(1px); }
+  .btn:hover { border-color: var(--accent); }
   .btn.primary { background: var(--accent2); border-color: var(--accent); }
-  .zoom-label {
-    font-variant-numeric: tabular-nums;
-    font-size: 0.78rem;
-    color: var(--muted);
-    min-width: 3.2rem;
-    text-align: center;
-  }
-  .hint {
-    font-size: 0.72rem;
-    color: var(--muted);
-    margin-left: 4px;
-  }
+  .zoom { color: var(--muted); font-size: .78rem; min-width: 3.2rem; text-align: center;
+    font-variant-numeric: tabular-nums; }
+  .hint { color: var(--muted); font-size: .7rem; }
 
-  .viewport-wrap {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    background:
-      radial-gradient(circle at 1px 1px, #243044 1px, transparent 0) 0 0 / 20px 20px,
-      var(--bg);
-    overflow: hidden;
-  }
-
-  /* The pannable/zoomable layer */
   .viewport {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
+    flex: 1; min-height: 0; overflow: auto; position: relative;
+    background:
+      radial-gradient(circle at 1px 1px, #1f2937 1px, transparent 0) 0 0/22px 22px,
+      #0b1220;
     cursor: grab;
-    touch-action: none;
   }
-  .viewport.panning { cursor: grabbing; }
+  .viewport.drag { cursor: grabbing; user-select: none; }
+  .viewport:fullscreen { background: #0b1220; }
 
-  .canvas {
-    position: absolute;
-    left: 0; top: 0;
-    transform-origin: 0 0;
-    will-change: transform;
-    padding: 48px;
-  }
-
-  .canvas .mermaid {
+  .sheet {
     display: inline-block;
-    background: #f8fafc;
+    padding: 48px;
+    min-width: 100%;
+    min-height: 100%;
+  }
+
+  #zoomTarget {
+    display: inline-block;
+    transform-origin: 0 0;
+  }
+
+  #stage {
+    display: inline-block;
+    background: #fff;
     color: #0f172a;
     border-radius: 12px;
-    padding: 28px 32px;
-    box-shadow: var(--shadow);
     border: 1px solid #cbd5e1;
-    min-width: 200px;
-  }
-  .canvas .mermaid svg {
-    max-width: none !important;
-    height: auto !important;
+    box-shadow: 0 16px 48px rgba(0,0,0,.45);
+    padding: 28px 32px;
   }
 
-  .status {
-    position: absolute;
-    left: 12px; bottom: 12px;
-    background: rgba(26,35,50,.92);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font-size: 0.72rem;
-    color: var(--muted);
-    pointer-events: none;
-    z-index: 5;
+  #stage svg {
+    display: block;
+    max-width: none !important;
   }
-  .status.error { color: #fecaca; border-color: var(--danger); }
+
+  .overlay {
+    position: absolute; left: 12px; bottom: 12px; z-index: 2;
+    background: rgba(17,24,39,.92); border: 1px solid var(--border);
+    color: var(--muted); font-size: .72rem; padding: 6px 10px; border-radius: 8px;
+    pointer-events: none; max-width: min(560px, 92%);
+  }
+  .overlay.err { color: #fecaca; border-color: #f87171; white-space: pre-wrap; }
 
   .loading {
-    position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    color: var(--muted); font-size: 0.9rem;
-    pointer-events: none;
+    position: absolute; inset: 0; display: grid; place-items: center;
+    color: var(--muted); background: rgba(11,18,32,.4); z-index: 3;
   }
+  .loading.hide { display: none; }
 
-  footer.bar {
-    flex: 0 0 auto;
-    padding: 6px 14px;
-    font-size: 0.72rem;
-    color: var(--muted);
-    border-top: 1px solid var(--border);
-    background: var(--panel);
-    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  footer {
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 6px 12px; border-top: 1px solid var(--border); background: var(--panel);
+    color: var(--muted); font-size: .7rem;
   }
 </style>
 </head>
 <body>
-  <header class="app">
-    <h1>gossip-limit <span>· architecture viewer</span></h1>
-    <div class="meta">Pan · zoom · fit — diagrams from docs/architecture.md</div>
-    <div style="margin-left:auto;display:flex;gap:12px;font-size:0.8rem">
-      <a href="./architecture.md">markdown source</a>
-      <a href="../SPEC.md">SPEC</a>
-      <a href="../README.md">README</a>
-    </div>
-  </header>
-
-  <div class="layout">
-    <nav class="toc" id="toc" aria-label="Diagrams"></nav>
-    <main class="stage">
-      <div class="toolbar">
-        <div class="title" id="diagTitle">Select a diagram</div>
-        <button type="button" class="btn" id="btnZoomOut" title="Zoom out">−</button>
-        <span class="zoom-label" id="zoomLabel">100%</span>
-        <button type="button" class="btn" id="btnZoomIn" title="Zoom in">+</button>
-        <button type="button" class="btn" id="btnFit" title="Fit diagram in view">Fit</button>
-        <button type="button" class="btn" id="btnReset" title="Reset to 100%">100%</button>
-        <button type="button" class="btn" id="btnCenter" title="Center diagram">Center</button>
-        <button type="button" class="btn primary" id="btnFullscreen" title="Fullscreen viewport">Fullscreen</button>
-        <span class="hint">Drag to pan · wheel/trackpad to zoom · Shift+wheel horizontal</span>
-      </div>
-      <div class="viewport-wrap" id="viewportWrap">
-        <div class="loading" id="loading">Rendering…</div>
-        <div class="viewport" id="viewport">
-          <div class="canvas" id="canvas">
-            <div class="mermaid" id="mermaidHost"></div>
-          </div>
-        </div>
-        <div class="status" id="status">Ready</div>
-      </div>
-      <footer class="bar">
-        <span>In-process simulation architecture — not a multi-host deployment diagram set.</span>
-        <span id="footerMeta"></span>
-      </footer>
-    </main>
+<header>
+  <h1>gossip-limit <span>architecture viewer</span></h1>
+  <span class="meta">Sharp zoom · drag/scroll pan · cleaned layouts</span>
+  <div class="links">
+    <a href="./architecture.md">source</a>
+    <a href="../SPEC.md">SPEC</a>
+    <a href="../README.md">README</a>
   </div>
+</header>
+
+<div class="layout">
+  <nav id="toc"></nav>
+  <main>
+    <div class="toolbar">
+      <div class="t" id="title">—</div>
+      <button class="btn" type="button" id="zOut">−</button>
+      <span class="zoom" id="zLab">100%</span>
+      <button class="btn" type="button" id="zIn">+</button>
+      <button class="btn" type="button" id="zFit">Fit</button>
+      <button class="btn" type="button" id="z100">100%</button>
+      <button class="btn primary" type="button" id="zFull">Fullscreen</button>
+      <span class="hint">Drag to pan · wheel zoom · J/K diagrams · F fit · open via local server if file:// blocks scripts</span>
+    </div>
+    <div class="viewport" id="vp">
+      <div class="loading" id="loading">Rendering…</div>
+      <div class="sheet">
+        <div id="zoomTarget">
+          <div id="stage"></div>
+        </div>
+      </div>
+      <div class="overlay" id="status">Ready</div>
+    </div>
+    <footer>
+      <span>CSS <code>zoom</code> keeps Mermaid labels sharp (Chrome/Edge). Firefox uses transform fallback.</span>
+      <span id="meta"></span>
+    </footer>
+  </main>
+</div>
 
 <script>
-const DIAGRAMS = [{"id": "d0", "section": "2. High-level design (HLD)", "title": "2.1 System context", "kind": "C4Context", "src": "C4Context\ntitle System context \u2014 gossip-limit\n\nPerson(dev, \"Developer / CI\", \"Runs verify, demo, tests\")\nSystem_Boundary(gl, \"gossip-limit process\") {\n  System(sim, \"Cluster simulation\", \"In-process gateways + network\")\n  SystemDb(orcl, \"Telemetry oracle\", \"Counts allows only; not on allow path\")\n}\nSystem_Ext(resume, \"Resume / interview\", \"Consumes demo narrative\")\n\nRel(dev, sim, \"init, request, tick, partition, heal, kill\")\nRel(sim, orcl, \"recordAllow() on admit\")\nRel(dev, resume, \"green verify + honest framing\")", "n": 1, "label": "2.1 System context (C4Context)"}, {"id": "d1", "section": "2. High-level design (HLD)", "title": "2.1 System context", "kind": "flowchart", "src": "flowchart TB\n  subgraph External\n    DEV[Developer / CI]\n    RES[Resume story / demo output]\n  end\n\n  subgraph Process[\"gossip-limit (single OS process)\"]\n    CL[Cluster facade]\n    NET[Network fabric]\n    N1[Node n1]\n    N2[Node n2]\n    N3[Node n3]\n    OR[Oracle telemetry]\n  end\n\n  DEV -->|init / request / tick / partition / heal / kill / status| CL\n  CL --> N1 & N2 & N3\n  CL --> NET\n  N1 & N2 & N3 <-->|deliver or drop| NET\n  N1 & N2 & N3 -->|on allow only| OR\n  CL --> RES\n  OR --> RES", "n": 2, "label": "2.1 System context (flowchart)"}, {"id": "d2", "section": "2. High-level design (HLD)", "title": "2.2 Logical view \u2014 fleet of gateways", "kind": "flowchart", "src": "flowchart LR\n  subgraph Mesh[\"Logical fleet (simulated)\"]\n    direction TB\n    A[\"Gateway Node A<br/>local counts<br/>peerViews\"]\n    B[\"Gateway Node B<br/>local counts<br/>peerViews\"]\n    C[\"Gateway Node C<br/>local counts<br/>peerViews\"]\n  end\n\n  CLI[Client load<br/>demo / tests] -->|request user U| A\n  CLI -->|request user U| B\n  CLI -->|request user U| C\n\n  A -.->|gossip fanout=2| B\n  A -.->|gossip fanout=2| C\n  B -.->|gossip fanout=2| A\n  B -.->|gossip fanout=2| C\n  C -.->|gossip fanout=2| A\n  C -.->|gossip fanout=2| B", "n": 1, "label": "2.2 Logical view \u2014 fleet of gateways"}, {"id": "d3", "section": "2. High-level design (HLD)", "title": "2.3 Deployment view (honest)", "kind": "flowchart", "src": "flowchart TB\n  subgraph Host[\"One machine \u00b7 one Node.js process\"]\n    RT[TypeScript runtime]\n    MEM[Heap: Cluster + Nodes + Network edges]\n    RT --> MEM\n  end\n\n  NOTE[Not deployed: multi-host gossip, gRPC mesh, K8s]\n  Host -.-x NOTE", "n": 1, "label": "2.3 Deployment view (honest)"}, {"id": "d4", "section": "2. High-level design (HLD)", "title": "2.4 Capability map", "kind": "mindmap", "src": "mindmap\n  root((gossip-limit))\n    Admission\n      Fixed window\n      Estimate sum\n      Local increment on allow\n    Gossip\n      Fanout push\n      Peer snapshots\n      Freshness TTL ticks\n    Failure injection\n      Partition isolate\n      Heal mesh\n      Kill node\n    Telemetry\n      Oracle allow counter\n      Status dumps\n      Demo overshoot table\n    Verify\n      Unit invariants\n      Demo assert partition worse", "n": 1, "label": "2.4 Capability map"}, {"id": "d5", "section": "2. High-level design (HLD)", "title": "2.5 End-to-end request path (HLD sequence)", "kind": "sequenceDiagram", "src": "sequenceDiagram\n  autonumber\n  actor Load as Load (demo/test)\n  participant C as Cluster\n  participant N as Node (target)\n  participant O as Oracle\n  participant Net as Network\n\n  Load->>C: request(nodeId, userId)\n  C->>N: tryAllow(userId)\n  N->>N: rollover window if needed\n  N->>N: estimate = local + sum(fresh peers)\n  alt estimate < limit\n    N->>N: local[user]++\n    N->>O: recordAllow()\n    N-->>C: { allowed: true, estimate, local }\n  else over quota estimate\n    N-->>C: { allowed: false, estimate, local }\n  end\n  C-->>Load: result\n\n  Note over N,Net: Gossip is NOT on the request path\n  Load->>C: tick()\n  C->>N: gossipRound()\n  N->>Net: deliver(snapshot) to fanout peers\n  Net->>N: ingest on peers (if edge up)", "n": 1, "label": "2.5 End-to-end request path (HLD sequence)"}, {"id": "d6", "section": "2. High-level design (HLD)", "title": "2.6 Partition behavior (HLD)", "kind": "flowchart", "src": "flowchart TB\n  subgraph FullMesh[\"Full mesh\"]\n    M1[n1] <--> M2[n2]\n    M2 <--> M3[n3]\n    M1 <--> M3\n    FM[Estimates \u2248 fleet sum<br/>overshoot small]\n  end\n\n  subgraph Split[\"n3 isolated\"]\n    S1[n1] <--> S2[n2]\n    S3[n3]\n    S1 -.-x S3\n    S2 -.-x S3\n    SP[Two components each underestimate<br/>\u2192 over-allow]\n  end\n\n  FullMesh -->|partition isolate n3| Split\n  Split -->|heal| FullMesh", "n": 1, "label": "2.6 Partition behavior (HLD)"}, {"id": "d7", "section": "2. High-level design (HLD)", "title": "2.7 Consistency / tradeoff view", "kind": "quadrantChart", "src": "quadrantChart\n  title Design posture\n  x-axis Low coordination --> High coordination\n  y-axis Soft / approximate cap --> Hard global cap\n  quadrant-1 Central limiter\n  quadrant-2 Idealized strict + cheap\n  quadrant-3 Sticky local only\n  quadrant-4 gossip-limit\n  gossip-limit: [0.35, 0.35]\n  Redis central: [0.85, 0.88]\n  Sticky local: [0.15, 0.25]", "n": 1, "label": "2.7 Consistency / tradeoff view"}, {"id": "d8", "section": "3. Low-level design (LLD)", "title": "3.1 Module map (seams)", "kind": "flowchart", "src": "flowchart TB\n  subgraph Adapters[\"Optional adapters\"]\n    HTTP[api.ts HTTP]\n    DEMO[scripts/demo.ts]\n    TEST[tests/*]\n  end\n\n  subgraph Facade[\"cluster.ts\"]\n    CL[Cluster]\n  end\n\n  subgraph Core[\"Deep core\"]\n    NODE[node.ts \u2014 Node]\n    NET[network.ts \u2014 Network]\n    OR[oracle.ts \u2014 Oracle]\n  end\n\n  DEMO --> CL\n  TEST --> CL\n  TEST --> NET\n  TEST --> NODE\n  HTTP -.-> CL\n\n  CL --> NODE\n  CL --> NET\n  CL --> OR\n  NODE --> NET\n  NODE -.->|recordAllow only| OR", "n": 1, "label": "3.1 Module map (seams)"}, {"id": "d9", "section": "3. Low-level design (LLD)", "title": "3.2 Static structure (types)", "kind": "classDiagram", "src": "classDiagram\n  class Cluster {\n    -nodes: Map~NodeId, Node~\n    -network: Network\n    -oracle: Oracle\n    -rng: RNG\n    +init(config) Cluster\n    +request(nodeId, userId) Decision\n    +tick() void\n    +partition(isolate) void\n    +heal() void\n    +kill(nodeId) void\n    +status() ClusterStatus\n  }\n\n  class Network {\n    -edges: Set~EdgeKey~\n    -nodes: Map~NodeId, Node~\n    +linkAll(ids) void\n    +isolate(id) void\n    +heal(ids) void\n    +removeNode(id) void\n    +canDeliver(from, to) bool\n    +deliver(from, to, msg) void\n    +pickPeers(from, fanout, rng) NodeId[]\n  }\n\n  class Node {\n    +id: NodeId\n    -limit: number\n    -windowStart: WindowId\n    -local: Map~UserId, number~\n    -peerViews: Map~NodeId, PeerSnapshot~\n    -ttlTicks: number\n    -currentTick: number\n    +tryAllow(userId) Decision\n    +gossipOutbound() GossipMessage\n    +ingest(msg, atTick) void\n    +onTick(tick) void\n    +estimate(userId) number\n    +snapshotLocal() Map\n  }\n\n  class PeerSnapshot {\n    +from: NodeId\n    +windowStart: WindowId\n    +counts: Map~UserId, number~\n    +receivedTick: number\n  }\n\n  class GossipMessage {\n    +from: NodeId\n    +windowStart: WindowId\n    +counts: Map~UserId, number~\n  }\n\n  class Oracle {\n    -allowedTotal: number\n    +recordAllow() void\n    +getAllowedTotal() number\n    +reset() void\n  }\n\n  class Decision {\n    +allowed: bool\n    +estimate: number\n    +local: number\n    +limit: number\n  }\n\n  Cluster *-- Network\n  Cluster *-- Oracle\n  Cluster o-- Node\n  Network o-- Node\n  Node *-- PeerSnapshot\n  Node ..> GossipMessage : produces/consumes\n  Cluster ..> Decision : returns", "n": 1, "label": "3.2 Static structure (types)"}, {"id": "d10", "section": "3. Low-level design (LLD)", "title": "3.3 Data model", "kind": "erDiagram", "src": "erDiagram\n  NODE ||--o{ LOCAL_COUNT : holds\n  NODE ||--o{ PEER_VIEW : caches\n  PEER_VIEW ||--o{ REMOTE_COUNT : contains\n  CLUSTER ||--|{ NODE : manages\n  CLUSTER ||--|| NETWORK : owns\n  CLUSTER ||--|| ORACLE : owns\n  NETWORK ||--o{ EDGE : permits\n\n  NODE {\n    string id PK\n    int limit\n    string windowStart\n    int currentTick\n    int ttlTicks\n  }\n\n  LOCAL_COUNT {\n    string userId\n    int count\n  }\n\n  PEER_VIEW {\n    string fromNodeId\n    string windowStart\n    int receivedTick\n  }\n\n  REMOTE_COUNT {\n    string userId\n    int count\n  }\n\n  EDGE {\n    string fromId\n    string toId\n    bool up\n  }\n\n  ORACLE {\n    int allowedTotal\n  }", "n": 1, "label": "3.3 Data model"}, {"id": "d11", "section": "3. Low-level design (LLD)", "title": "3.4 Estimate algorithm (LLD)", "kind": "flowchart", "src": "flowchart TD\n  Start([tryAllow userId]) --> Roll{window expired?}\n  Roll -->|yes| Clear[clear local + drop old peerViews<br/>bump windowStart]\n  Roll -->|no| Est\n  Clear --> Est[estimate = local userId]\n  Est --> Loop[for each peerView]\n  Loop --> Fresh{same window AND<br/>currentTick - receivedTick \u2264 ttlTicks?}\n  Fresh -->|yes| Add[estimate += peer.counts userId]\n  Fresh -->|no| Skip[ignore stale/wrong window]\n  Add --> Loop\n  Skip --> Loop\n  Loop --> Cmp{estimate < limit?}\n  Cmp -->|yes| Inc[local userId ++= 1]\n  Inc --> Or[onAllow / oracle.recordAllow]\n  Or --> OK([allowed true])\n  Cmp -->|no| NO([allowed false])", "n": 1, "label": "3.4 Estimate algorithm (LLD)"}, {"id": "d12", "section": "3. Low-level design (LLD)", "title": "3.5 Gossip tick (LLD sequence)", "kind": "sequenceDiagram", "src": "sequenceDiagram\n  autonumber\n  participant C as Cluster\n  participant Net as Network\n  participant A as Node A\n  participant B as Node B\n  participant D as Node D\n\n  C->>C: currentTick++\n  C->>A: onTick(currentTick)\n  C->>B: onTick(currentTick)\n  C->>D: onTick(currentTick)\n\n  loop each live node S\n    C->>S: msg = gossipOutbound()\n    C->>Net: peers = pickPeers(S, fanout=2, rng)\n    loop for p in peers\n      alt canDeliver(S \u2192 p)\n        Net->>Net: deliver(S, p, msg)\n        Net->>p: ingest(msg, currentTick)\n        p->>p: peerViews[S] = snapshot\n      else edge down or dead\n        Net-->>C: drop\n      end\n    end\n  end", "n": 1, "label": "3.5 Gossip tick (LLD sequence)"}, {"id": "d13", "section": "3. Low-level design (LLD)", "title": "3.6 Partition / heal / kill (LLD)", "kind": "stateDiagram-v2", "src": "stateDiagram-v2\n  [*] --> FullMesh\n\n  FullMesh --> Partitioned: partition(isolate n3)\n  Partitioned --> FullMesh: heal()\n\n  FullMesh --> NodeLost: kill(nX)\n  Partitioned --> NodeLost: kill(nX)\n\n  NodeLost --> FullMesh: heal() + only among remaining\\n(optional re-init peers)\n\n  note right of Partitioned\n    Edges to isolated node down.\n    Gossip drops; estimates diverge.\n  end note\n\n  note right of NodeLost\n    Node removed from map.\n    PeerViews expire via TTL ticks.\n  end note", "n": 1, "label": "3.6 Partition / heal / kill (LLD) (stateDiagram-v2)"}, {"id": "d14", "section": "3. Low-level design (LLD)", "title": "3.6 Partition / heal / kill (LLD)", "kind": "flowchart", "src": "flowchart LR\n  subgraph partition_op\n    P1[Record isolated id]\n    P2[Network: remove edges<br/>n3\u2194*]\n    P1 --> P2\n  end\n\n  subgraph heal_op\n    H1[Clear isolation]\n    H2[Network: linkAll live ids]\n    H1 --> H2\n  end\n\n  subgraph kill_op\n    K1[nodes.delete id]\n    K2[Network.removeNode]\n    K3[Others keep last snapshot<br/>until TTL]\n    K1 --> K2 --> K3\n  end", "n": 2, "label": "3.6 Partition / heal / kill (LLD) (flowchart)"}, {"id": "d15", "section": "3. Low-level design (LLD)", "title": "3.7 Window lifecycle", "kind": "stateDiagram-v2", "src": "stateDiagram-v2\n  [*] --> ActiveWindow\n  ActiveWindow --> ActiveWindow: tryAllow / gossip same window\n  ActiveWindow --> Rollover: now - start \u2265 windowMs\\nOR logical window bump\n  Rollover --> ActiveWindow: local cleared\\nstale other-window views dropped", "n": 1, "label": "3.7 Window lifecycle"}, {"id": "d16", "section": "3. Low-level design (LLD)", "title": "3.8 Oracle seam (critical)", "kind": "flowchart", "src": "flowchart TB\n  subgraph AllowPath[\"Allow path \u2014 pure decision + local mut\"]\n    TA[tryAllow]\n    EST[estimate]\n    DEC{allow?}\n    LOC[local++]\n    TA --> EST --> DEC -->|yes| LOC\n    DEC -->|no| DENY[return false]\n  end\n\n  subgraph Telemetry[\"Side channel\"]\n    CB[onAllow callback]\n    OR[Oracle.allowedTotal++]\n    CB --> OR\n  end\n\n  LOC -.->|after commit allow| CB\n\n  style OR fill:#333,color:#fff\n  style EST fill:#225,color:#fff", "n": 1, "label": "3.8 Oracle seam (critical)"}, {"id": "d17", "section": "3. Low-level design (LLD)", "title": "3.9 Verify architecture", "kind": "flowchart", "src": "flowchart TB\n  V[npm run verify] --> T[vitest]\n  V --> D[tsx scripts/demo.ts]\n\n  subgraph Tests\n    T1[local cap N=1]\n    T2[no leak pre-gossip]\n    T3[stale after kill+TTL]\n  end\n\n  subgraph Demo\n    D1[mesh load fixed]\n    D2[partition load fixed]\n    D3{allowed_P > allowed_M ?}\n    D4[print table + locals]\n  end\n\n  T --> T1 & T2 & T3\n  D --> D1 --> D2 --> D3\n  D3 -->|yes| D4\n  D3 -->|no| Fail[exit 1]", "n": 1, "label": "3.9 Verify architecture"}, {"id": "d18", "section": "4. Key scenarios (LLD walkthroughs)", "title": "4.1 Mesh soft-cap", "kind": "sequenceDiagram", "src": "sequenceDiagram\n  participant L as Demo load\n  participant C as Cluster\n  Note over L,C: limit=10, 3 nodes, tick every request\n  loop 30 round-robin requests\n    L->>C: request(ni, u1)\n    C-->>L: allow/deny\n    L->>C: tick()\n  end\n  L->>C: oracle + status\n  Note over L: allowed_mesh often in (10, 10+\u03b5]", "n": 1, "label": "4.1 Mesh soft-cap"}, {"id": "d19", "section": "4. Key scenarios (LLD walkthroughs)", "title": "4.2 Partition over-allow", "kind": "sequenceDiagram", "src": "sequenceDiagram\n  participant L as Demo\n  participant C as Cluster\n  L->>C: init + heal baseline\n  L->>C: partition(isolate n3)\n  loop same 30 RR requests + ticks\n    L->>C: request / tick\n  end\n  L->>L: assert allowed_partition > allowed_mesh", "n": 1, "label": "4.2 Partition over-allow"}, {"id": "d20", "section": "4. Key scenarios (LLD walkthroughs)", "title": "4.3 Kill and stale", "kind": "sequenceDiagram", "src": "sequenceDiagram\n  participant T as Test\n  participant C as Cluster\n  participant N1 as n1\n  participant N2 as n2\n\n  T->>C: allow several on n2 (local high)\n  T->>C: tick until n1 has peerView n2\n  T->>C: kill(n2)\n  loop ttlTicks=3\n    T->>C: tick()\n  end\n  T->>N1: estimate(u)\n  Note over N1: n2 counts excluded", "n": 1, "label": "4.3 Kill and stale"}, {"id": "d21", "section": "5. Threats to correctness (design-level)", "title": "5. Threats to correctness (design-level)", "kind": "flowchart", "src": "flowchart TB\n  subgraph Mitigated\n    G1[Shared global Map] -->|prevented by| P1[Node-private state + Network only path]\n    G2[Oracle steers allow] -->|prevented by| P2[onAllow one-way seam]\n    G3[Flaky exact global assert] -->|prevented by| P3[Behavioral asserts only]\n  end\n\n  subgraph Accepted\n    A1[Overshoot between ticks]\n    A2[Partition over-allow]\n    A3[Fanout misses delay convergence]\n  end", "n": 1, "label": "5. Threats to correctness (design-level)"}, {"id": "d22", "section": "6. Future adapters (not MVP)", "title": "6. Future adapters (not MVP)", "kind": "flowchart", "src": "flowchart LR\n  CORE[Node + Network semantics]\n  CORE -.->|adapter| HTTP[HTTP / JSON API]\n  CORE -.->|adapter| REAL[Real transport gRPC/UDP]\n  CORE -.->|adapter| PROM[Metrics export]", "n": 1, "label": "6. Future adapters (not MVP)"}];
+const DIAGRAMS = window.ARCHITECTURE_DIAGRAMS || [];
+if (!DIAGRAMS.length) {
+  document.getElementById('status').textContent =
+    'No diagrams loaded. Serve docs/ over HTTP (not file://) so architecture-diagrams.js can load.';
+  document.getElementById('status').classList.add('err');
+  document.getElementById('loading').classList.add('hide');
+}
 
-const $ = (id) => document.getElementById(id);
-const toc = $('toc');
-const host = $('mermaidHost');
-const canvas = $('canvas');
-const viewport = $('viewport');
-const loading = $('loading');
-const statusEl = $('status');
-const zoomLabel = $('zoomLabel');
-const diagTitle = $('diagTitle');
-const footerMeta = $('footerMeta');
+const vp = document.getElementById('vp');
+const stage = document.getElementById('stage');
+const zoomTarget = document.getElementById('zoomTarget');
+const loading = document.getElementById('loading');
+const statusEl = document.getElementById('status');
+const titleEl = document.getElementById('title');
+const zLab = document.getElementById('zLab');
+const meta = document.getElementById('meta');
+const toc = document.getElementById('toc');
 
+const supportsZoom = 'zoom' in document.createElement('div').style;
+
+let idx = 0;
 let scale = 1;
-let tx = 0, ty = 0;
-let current = 0;
-let dragging = false;
-let lastX = 0, lastY = 0;
-let spacePan = false;
+let busy = false;
 
 mermaid.initialize({
   startOnLoad: false,
   securityLevel: 'loose',
-  theme: 'neutral',
-  flowchart: { htmlLabels: true, curve: 'basis' },
-  sequence: { mirrorActors: false, messageMargin: 40 },
-  classDiagram: {},
+  theme: 'base',
+  themeVariables: {
+    fontFamily: 'ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+    fontSize: '15px',
+    primaryColor: '#e0f2fe',
+    primaryTextColor: '#0f172a',
+    primaryBorderColor: '#0284c7',
+    secondaryColor: '#f8fafc',
+    tertiaryColor: '#fff7ed',
+    lineColor: '#475569',
+    textColor: '#0f172a',
+    mainBkg: '#ffffff',
+    nodeBorder: '#64748b',
+    clusterBkg: '#f1f5f9',
+    clusterBorder: '#94a3b8',
+    titleColor: '#0f172a',
+    actorBkg: '#e0f2fe',
+    actorBorder: '#0284c7',
+    actorTextColor: '#0f172a',
+    signalColor: '#0f172a',
+    signalTextColor: '#0f172a',
+    labelBoxBkgColor: '#ffffff',
+    labelTextColor: '#0f172a',
+    noteBkgColor: '#fef9c3',
+    noteTextColor: '#713f12',
+    noteBorderColor: '#ca8a04',
+  },
+  flowchart: {
+    htmlLabels: true,
+    curve: 'basis',
+    nodeSpacing: 40,
+    rankSpacing: 55,
+    padding: 12,
+    diagramPadding: 12,
+    useMaxWidth: false,
+  },
+  sequence: {
+    useMaxWidth: false,
+    diagramMarginX: 16,
+    diagramMarginY: 16,
+    actorMargin: 60,
+    width: 160,
+    height: 50,
+    boxMargin: 8,
+    messageMargin: 36,
+    mirrorActors: false,
+  },
+  class: { useMaxWidth: false },
+  er: {
+    useMaxWidth: false,
+    layoutDirection: 'TB',
+    minEntityWidth: 100,
+    minEntityHeight: 40,
+    entityPadding: 10,
+    diagramPadding: 16,
+  },
+  state: { useMaxWidth: false },
 });
 
-function groupToc() {
-  const bySec = new Map();
-  DIAGRAMS.forEach((d, idx) => {
-    if (!bySec.has(d.section)) bySec.set(d.section, []);
-    bySec.get(d.section).push({ d, idx });
-  });
-  toc.innerHTML = '';
-  for (const [sec, items] of bySec) {
-    const h = document.createElement('div');
-    h.className = 'sec';
-    h.textContent = sec;
-    toc.appendChild(h);
-    for (const { d, idx } of items) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.idx = String(idx);
-      b.innerHTML = `${escapeHtml(d.label)}<span class="kind">${escapeHtml(d.kind)}</span>`;
-      b.addEventListener('click', () => select(idx));
-      toc.appendChild(b);
-    }
-  }
-}
-
-function escapeHtml(s) {
+function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[c]);
 }
 
-function applyTransform() {
-  canvas.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-  zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+function buildToc() {
+  const map = new Map();
+  DIAGRAMS.forEach((d, i) => {
+    if (!map.has(d.section)) map.set(d.section, []);
+    map.get(d.section).push(i);
+  });
+  toc.innerHTML = '';
+  for (const [sec, ids] of map) {
+    const h = document.createElement('div');
+    h.className = 'sec';
+    h.textContent = sec;
+    toc.appendChild(h);
+    for (const i of ids) {
+      const d = DIAGRAMS[i];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.i = String(i);
+      b.innerHTML = `${esc(d.label)}<span class="k">${esc(d.kind)}</span>`;
+      b.onclick = () => select(i);
+      toc.appendChild(b);
+    }
+  }
 }
 
-function setStatus(msg, isErr) {
+function setStatus(msg, err) {
   statusEl.textContent = msg;
-  statusEl.classList.toggle('error', !!isErr);
+  statusEl.classList.toggle('err', !!err);
+}
+
+function applyScale() {
+  if (supportsZoom) {
+    zoomTarget.style.zoom = String(scale);
+    zoomTarget.style.transform = '';
+  } else {
+    zoomTarget.style.zoom = '';
+    zoomTarget.style.transform = `scale(${scale})`;
+  }
+  zLab.textContent = Math.round(scale * 100) + '%';
 }
 
 function contentSize() {
-  const svg = host.querySelector('svg');
-  if (svg) {
-    const bb = svg.getBoundingClientRect();
-    // getBoundingClientRect is affected by current transform — use attributes / bbox
-    let w = svg.width?.baseVal?.value || 0;
-    let h = svg.height?.baseVal?.value || 0;
-    try {
-      const b = svg.getBBox();
-      if (b.width && b.height) { w = b.width; h = b.height; }
-    } catch (_) {}
-    // include padding of .mermaid
-    const style = getComputedStyle(host);
-    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-    // Also use scrollWidth which is untransformed in many browsers for the element itself
-    const sw = host.scrollWidth || (w + padX);
-    const sh = host.scrollHeight || (h + padY);
-    return { w: Math.max(sw, w + padX, 100), h: Math.max(sh, h + padY, 80) };
-  }
-  return { w: host.offsetWidth || 400, h: host.offsetHeight || 300 };
+  const w = stage.offsetWidth || 800;
+  const h = stage.offsetHeight || 600;
+  return { w, h };
 }
 
 function fit() {
-  const wrap = viewport.getBoundingClientRect();
-  const pad = 48; // canvas padding
   const { w, h } = contentSize();
-  const cw = w + pad * 2;
-  const ch = h + pad * 2;
-  const sx = (wrap.width - 24) / cw;
-  const sy = (wrap.height - 24) / ch;
-  scale = Math.min(Math.max(0.05, Math.min(sx, sy)), 4);
-  tx = (wrap.width - cw * scale) / 2;
-  ty = (wrap.height - ch * scale) / 2;
-  applyTransform();
-  setStatus(`Fit · ${Math.round(scale * 100)}% · ${Math.round(w)}×${Math.round(h)}px content`);
+  const pad = 64;
+  const aw = Math.max(120, vp.clientWidth - pad);
+  const ah = Math.max(120, vp.clientHeight - pad);
+  scale = Math.max(0.2, Math.min(aw / w, ah / h, 1.75));
+  applyScale();
+  requestAnimationFrame(() => {
+    const sw = document.querySelector('.sheet');
+    vp.scrollLeft = Math.max(0, (sw.scrollWidth - vp.clientWidth) / 2);
+    vp.scrollTop = Math.max(0, (sw.scrollHeight - vp.clientHeight) / 2);
+  });
+  setStatus(`Fit ${Math.round(scale * 100)}% · diagram ${Math.round(w)}×${Math.round(h)}px`);
 }
 
-function center() {
-  const wrap = viewport.getBoundingClientRect();
-  const pad = 48;
-  const { w, h } = contentSize();
-  const cw = w + pad * 2;
-  const ch = h + pad * 2;
-  tx = (wrap.width - cw * scale) / 2;
-  ty = (wrap.height - ch * scale) / 2;
-  applyTransform();
-}
-
-function resetZoom() {
-  scale = 1;
-  center();
-  setStatus('Reset 100%');
-}
-
-function zoomAt(factor, cx, cy) {
-  const wrap = viewport.getBoundingClientRect();
-  const x = cx ?? wrap.width / 2;
-  const y = cy ?? wrap.height / 2;
+function zoomAt(factor, clientX, clientY) {
   const prev = scale;
-  scale = Math.min(8, Math.max(0.05, scale * factor));
-  // keep point under cursor stable
-  tx = x - (x - tx) * (scale / prev);
-  ty = y - (y - ty) * (scale / prev);
-  applyTransform();
+  scale = Math.min(4, Math.max(0.2, scale * factor));
+  const rect = vp.getBoundingClientRect();
+  const ax = (clientX ?? (rect.left + vp.clientWidth / 2)) - rect.left;
+  const ay = (clientY ?? (rect.top + vp.clientHeight / 2)) - rect.top;
+  const cx = (vp.scrollLeft + ax) / prev;
+  const cy = (vp.scrollTop + ay) / prev;
+  applyScale();
+  vp.scrollLeft = cx * scale - ax;
+  vp.scrollTop = cy * scale - ay;
   setStatus(`Zoom ${Math.round(scale * 100)}%`);
 }
 
-async function select(idx) {
-  current = idx;
-  const d = DIAGRAMS[idx];
-  diagTitle.innerHTML = `${escapeHtml(d.label)}<small>${escapeHtml(d.section)} · ${escapeHtml(d.kind)}</small>`;
-  footerMeta.textContent = `${idx + 1} / ${DIAGRAMS.length}`;
-  toc.querySelectorAll('button').forEach((b) => {
-    b.classList.toggle('active', Number(b.dataset.idx) === idx);
+async function select(i) {
+  if (busy || !DIAGRAMS.length) return;
+  busy = true;
+  idx = i;
+  const d = DIAGRAMS[i];
+  titleEl.innerHTML = `${esc(d.label)}<small>${esc(d.section)} · ${esc(d.kind)}</small>`;
+  meta.textContent = `${i + 1} / ${DIAGRAMS.length}`;
+  toc.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.i) === i);
   });
 
-  loading.style.display = 'flex';
-  loading.textContent = 'Rendering…';
+  loading.classList.remove('hide');
   setStatus('Rendering…');
-  host.removeAttribute('data-processed');
-  host.textContent = d.src;
-  // clear old svg
-  host.innerHTML = '';
-  host.textContent = d.src;
+  stage.innerHTML = '';
+  scale = 1;
+  applyScale();
 
   try {
-    const id = `mmd-${idx}-${Date.now()}`;
-    const { svg, bindFunctions } = await mermaid.render(id, d.src);
-    host.innerHTML = svg;
-    if (bindFunctions) bindFunctions(host);
-    loading.style.display = 'none';
-    // allow layout
-    requestAnimationFrame(() => {
-      fit();
-      setStatus(`Rendered · drag to pan · wheel to zoom`);
-    });
-  } catch (err) {
-    loading.style.display = 'none';
-    host.innerHTML = `<pre style="white-space:pre-wrap;color:#b91c1c;max-width:70ch">Render error:\n${escapeHtml(err?.message || String(err))}\n\nSource:\n${escapeHtml(d.src)}</pre>`;
-    scale = 1; tx = 40; ty = 40; applyTransform();
-    setStatus('Render failed — see diagram pane', true);
+    const id = 'm-' + i + '-' + Date.now();
+    const { svg } = await mermaid.render(id, d.src);
+    stage.innerHTML = svg;
+    const el = stage.querySelector('svg');
+    if (!el) throw new Error('Mermaid produced no SVG');
+
+    el.style.maxWidth = 'none';
+    const vb = el.viewBox && el.viewBox.baseVal;
+    if (vb && vb.width) {
+      const wAttr = el.getAttribute('width') || '';
+      if (!wAttr || String(wAttr).includes('%')) {
+        el.setAttribute('width', String(vb.width));
+      }
+      if (vb.height) el.setAttribute('height', String(vb.height));
+    }
+
+    loading.classList.add('hide');
+    requestAnimationFrame(() => requestAnimationFrame(() => fit()));
+  } catch (e) {
+    loading.classList.add('hide');
+    stage.innerHTML = `<div style="max-width:40rem;line-height:1.5;font-size:14px;color:#991b1b">
+      <strong>Render error</strong>
+      <pre style="white-space:pre-wrap">${esc(e.message || e)}</pre>
+      <pre style="white-space:pre-wrap;background:#f8fafc;color:#334155;padding:12px;border-radius:8px">${esc(d.src)}</pre>
+    </div>`;
+    setStatus('Render failed', true);
+  } finally {
+    busy = false;
   }
 }
 
-// Wheel zoom
-viewport.addEventListener('wheel', (e) => {
+vp.addEventListener('wheel', (e) => {
+  if (e.shiftKey) return;
   e.preventDefault();
-  const wrap = viewport.getBoundingClientRect();
-  const cx = e.clientX - wrap.left;
-  const cy = e.clientY - wrap.top;
-  if (e.shiftKey && Math.abs(e.deltaY) && !e.ctrlKey) {
-    // horizontal pan
-    tx -= e.deltaY;
-    applyTransform();
-    return;
-  }
-  // pinch-zoom on trackpads often sets ctrlKey
-  const intensity = e.ctrlKey ? 0.01 : 0.0015;
-  const factor = Math.exp(-e.deltaY * intensity);
-  zoomAt(factor, cx, cy);
+  const factor = Math.exp(-e.deltaY * 0.0016);
+  zoomAt(factor, e.clientX, e.clientY);
 }, { passive: false });
 
-// Drag pan
-viewport.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 && e.button !== 1) return;
+let dragging = false, lx = 0, ly = 0;
+vp.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  if (e.target.closest('a,button,input,textarea')) return;
   dragging = true;
-  viewport.classList.add('panning');
-  lastX = e.clientX; lastY = e.clientY;
-  viewport.setPointerCapture(e.pointerId);
+  lx = e.clientX; ly = e.clientY;
+  vp.classList.add('drag');
+  vp.setPointerCapture(e.pointerId);
 });
-viewport.addEventListener('pointermove', (e) => {
+vp.addEventListener('pointermove', (e) => {
   if (!dragging) return;
-  tx += e.clientX - lastX;
-  ty += e.clientY - lastY;
-  lastX = e.clientX; lastY = e.clientY;
-  applyTransform();
+  vp.scrollLeft -= (e.clientX - lx);
+  vp.scrollTop -= (e.clientY - ly);
+  lx = e.clientX; ly = e.clientY;
 });
-function endPan(e) {
-  dragging = false;
-  viewport.classList.remove('panning');
-}
-viewport.addEventListener('pointerup', endPan);
-viewport.addEventListener('pointercancel', endPan);
+const stop = () => { dragging = false; vp.classList.remove('drag'); };
+vp.addEventListener('pointerup', stop);
+vp.addEventListener('pointercancel', stop);
 
-// Keyboard
+document.getElementById('zOut').onclick = () => zoomAt(1 / 1.2);
+document.getElementById('zIn').onclick = () => zoomAt(1.2);
+document.getElementById('zFit').onclick = () => fit();
+document.getElementById('z100').onclick = () => { scale = 1; applyScale(); setStatus('100%'); };
+document.getElementById('zFull').onclick = async () => {
+  if (!document.fullscreenElement) await vp.requestFullscreen();
+  else await document.exitFullscreen();
+};
+document.addEventListener('fullscreenchange', () => setTimeout(fit, 80));
+
 window.addEventListener('keydown', (e) => {
   if (e.target.matches('input,textarea')) return;
   if (e.key === '+' || e.key === '=') { zoomAt(1.15); e.preventDefault(); }
-  if (e.key === '-' || e.key === '_') { zoomAt(1/1.15); e.preventDefault(); }
-  if (e.key === '0') { resetZoom(); e.preventDefault(); }
+  if (e.key === '-' || e.key === '_') { zoomAt(1 / 1.15); e.preventDefault(); }
+  if (e.key === '0') { scale = 1; applyScale(); e.preventDefault(); }
   if (e.key === 'f' || e.key === 'F') { fit(); e.preventDefault(); }
-  if (e.key === 'ArrowDown' || e.key === 'j') { select(Math.min(DIAGRAMS.length - 1, current + 1)); e.preventDefault(); }
-  if (e.key === 'ArrowUp' || e.key === 'k') { select(Math.max(0, current - 1)); e.preventDefault(); }
-  if (e.key === ' ') { spacePan = true; }
-});
-window.addEventListener('keyup', (e) => {
-  if (e.key === ' ') spacePan = false;
+  if (e.key === 'j' || e.key === 'ArrowDown') {
+    select(Math.min(DIAGRAMS.length - 1, idx + 1)); e.preventDefault();
+  }
+  if (e.key === 'k' || e.key === 'ArrowUp') {
+    select(Math.max(0, idx - 1)); e.preventDefault();
+  }
 });
 
-$('btnZoomIn').onclick = () => zoomAt(1.2);
-$('btnZoomOut').onclick = () => zoomAt(1/1.2);
-$('btnFit').onclick = () => fit();
-$('btnReset').onclick = () => resetZoom();
-$('btnCenter').onclick = () => center();
-$('btnFullscreen').onclick = async () => {
-  const el = $('viewportWrap');
-  if (!document.fullscreenElement) await el.requestFullscreen();
-  else await document.exitFullscreen();
-  setTimeout(fit, 100);
-};
-document.addEventListener('fullscreenchange', () => setTimeout(fit, 80));
-window.addEventListener('resize', () => fit());
-
-groupToc();
-// Prefer first flowchart over C4 if idx0 is C4
-const start = DIAGRAMS.findIndex(d => d.kind !== 'C4Context');
-select(start >= 0 ? start : 0);
+buildToc();
+if (DIAGRAMS.length) select(0);
 </script>
 </body>
 </html>

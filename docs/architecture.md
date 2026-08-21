@@ -2,9 +2,9 @@
 
 System design for an **in-process network simulation** of approximate fleet quotas via gossip.
 
-Related: [SPEC.md](../SPEC.md) (decisions & kill-gates) · [README.md](../README.md)
+Related: [SPEC.md](../SPEC.md) · [README.md](../README.md) · [CONTEXT.md](../CONTEXT.md)
 
-**Interactive diagrams (pan / zoom / fit / fullscreen):** open [`architecture-viewer.html`](./architecture-viewer.html) in a browser.
+**Interactive diagrams (crisp pan / zoom / fit):** open [`architecture-viewer.html`](./architecture-viewer.html) in a browser (double-click or serve the `docs/` folder).
 
 ---
 
@@ -26,112 +26,68 @@ local[user] + sum(fresh peer snapshots[user]) < limit
 
 ### 2.1 System context
 
-What sits outside the simulation vs inside.
-
-```mermaid
-C4Context
-title System context — gossip-limit
-
-Person(dev, "Developer / CI", "Runs verify, demo, tests")
-System_Boundary(gl, "gossip-limit process") {
-  System(sim, "Cluster simulation", "In-process gateways + network")
-  SystemDb(orcl, "Telemetry oracle", "Counts allows only; not on allow path")
-}
-System_Ext(resume, "Resume / interview", "Consumes demo narrative")
-
-Rel(dev, sim, "init, request, tick, partition, heal, kill")
-Rel(sim, orcl, "recordAllow() on admit")
-Rel(dev, resume, "green verify + honest framing")
-```
-
-*If C4 Mermaid is unavailable in your viewer, use the flowchart below.*
-
 ```mermaid
 flowchart TB
-  subgraph External
-    DEV[Developer / CI]
-    RES[Resume story / demo output]
+  DEV["Developer / CI"]
+  DEV --> CL["Cluster facade"]
+
+  subgraph PROC["Single OS process"]
+    direction TB
+    CL --> NODES["Nodes n1 n2 n3"]
+    CL --> NET["Network fabric"]
+    CL --> OR["Oracle telemetry"]
+    NODES --> NET
+    NODES --> OR
   end
 
-  subgraph Process["gossip-limit (single OS process)"]
-    CL[Cluster facade]
-    NET[Network fabric]
-    N1[Node n1]
-    N2[Node n2]
-    N3[Node n3]
-    OR[Oracle telemetry]
-  end
-
-  DEV -->|init / request / tick / partition / heal / kill / status| CL
-  CL --> N1 & N2 & N3
-  CL --> NET
-  N1 & N2 & N3 <-->|deliver or drop| NET
-  N1 & N2 & N3 -->|on allow only| OR
-  CL --> RES
+  CL --> RES["Demo / resume output"]
   OR --> RES
 ```
 
 ### 2.2 Logical view — fleet of gateways
 
 ```mermaid
-flowchart LR
-  subgraph Mesh["Logical fleet (simulated)"]
-    direction TB
-    A["Gateway Node A<br/>local counts<br/>peerViews"]
-    B["Gateway Node B<br/>local counts<br/>peerViews"]
-    C["Gateway Node C<br/>local counts<br/>peerViews"]
+flowchart TB
+  CLI["Client load — demo / tests"]
+
+  subgraph FLEET["Logical fleet simulated"]
+    direction LR
+    A["Gateway A\nlocal + peerViews"]
+    B["Gateway B\nlocal + peerViews"]
+    C["Gateway C\nlocal + peerViews"]
   end
 
-  CLI[Client load<br/>demo / tests] -->|request user U| A
-  CLI -->|request user U| B
-  CLI -->|request user U| C
-
-  A -.->|gossip fanout=2| B
-  A -.->|gossip fanout=2| C
-  B -.->|gossip fanout=2| A
-  B -.->|gossip fanout=2| C
-  C -.->|gossip fanout=2| A
-  C -.->|gossip fanout=2| B
+  CLI --> A
+  CLI --> B
+  CLI --> C
+  A -.->|"gossip"| B
+  B -.->|"gossip"| C
+  C -.->|"gossip"| A
 ```
 
 ### 2.3 Deployment view (honest)
 
 ```mermaid
-flowchart TB
-  subgraph Host["One machine · one Node.js process"]
-    RT[TypeScript runtime]
-    MEM[Heap: Cluster + Nodes + Network edges]
+flowchart LR
+  subgraph HOST["One machine"]
+    RT["TypeScript runtime"]
+    MEM["Heap: Cluster + Nodes + Network"]
     RT --> MEM
   end
 
-  NOTE[Not deployed: multi-host gossip, gRPC mesh, K8s]
-  Host -.-x NOTE
+  NO["Not in MVP:\nmulti-host · gRPC · K8s"]
+  HOST -.-> NO
 ```
 
 ### 2.4 Capability map
 
 ```mermaid
-mindmap
-  root((gossip-limit))
-    Admission
-      Fixed window
-      Estimate sum
-      Local increment on allow
-    Gossip
-      Fanout push
-      Peer snapshots
-      Freshness TTL ticks
-    Failure injection
-      Partition isolate
-      Heal mesh
-      Kill node
-    Telemetry
-      Oracle allow counter
-      Status dumps
-      Demo overshoot table
-    Verify
-      Unit invariants
-      Demo assert partition worse
+flowchart TD
+  ROOT["gossip-limit"] --> AD["Admission: window · estimate · local++"]
+  AD --> GO["Gossip: fanout push · snapshots · TTL"]
+  GO --> FA["Failure: partition · heal · kill"]
+  FA --> TE["Telemetry: oracle · status · overshoot table"]
+  TE --> VE["Verify: unit invariants · demo assert"]
 ```
 
 ### 2.5 End-to-end request path (HLD sequence)
@@ -139,69 +95,77 @@ mindmap
 ```mermaid
 sequenceDiagram
   autonumber
-  actor Load as Load (demo/test)
+  actor Load as Load
   participant C as Cluster
-  participant N as Node (target)
+  participant N as Node
   participant O as Oracle
   participant Net as Network
 
   Load->>C: request(nodeId, userId)
   C->>N: tryAllow(userId)
   N->>N: rollover window if needed
-  N->>N: estimate = local + sum(fresh peers)
-  alt estimate < limit
-    N->>N: local[user]++
-    N->>O: recordAllow()
-    N-->>C: { allowed: true, estimate, local }
-  else over quota estimate
-    N-->>C: { allowed: false, estimate, local }
+  N->>N: estimate equals local plus fresh peers
+  alt estimate less than limit
+    N->>N: local user plus plus
+    N->>O: recordAllow
+    N-->>C: allowed true
+  else over estimate
+    N-->>C: allowed false
   end
-  C-->>Load: result
+  C-->>Load: Decision
 
-  Note over N,Net: Gossip is NOT on the request path
-  Load->>C: tick()
-  C->>N: gossipRound()
-  N->>Net: deliver(snapshot) to fanout peers
-  Net->>N: ingest on peers (if edge up)
+  Note over Load,Net: Gossip is separate from request path
+  Load->>C: tick
+  C->>N: build outbound snapshot
+  N->>Net: deliver to fanout peers
+  Net->>N: ingest on receivers if edge up
 ```
 
 ### 2.6 Partition behavior (HLD)
 
 ```mermaid
-flowchart TB
-  subgraph FullMesh["Full mesh"]
-    M1[n1] <--> M2[n2]
-    M2 <--> M3[n3]
-    M1 <--> M3
-    FM[Estimates ≈ fleet sum<br/>overshoot small]
+flowchart LR
+  subgraph MESH["Full mesh"]
+    direction TB
+    M1["n1"]
+    M2["n2"]
+    M3["n3"]
+    M1 --- M2
+    M2 --- M3
+    M3 --- M1
+    FM["Estimates near fleet sum\nsmall overshoot"]
+    M2 --- FM
   end
 
-  subgraph Split["n3 isolated"]
-    S1[n1] <--> S2[n2]
-    S3[n3]
-    S1 -.-x S3
-    S2 -.-x S3
-    SP[Two components each underestimate<br/>→ over-allow]
+  subgraph PART["n3 isolated"]
+    direction TB
+    S1["n1"]
+    S2["n2"]
+    S3["n3 alone"]
+    S1 --- S2
+    SP["Components underestimate\nover-allow"]
+    S1 --- SP
   end
 
-  FullMesh -->|partition isolate n3| Split
-  Split -->|heal| FullMesh
+  MESH -->|"partition n3"| PART
+  PART -->|"heal"| MESH
 ```
 
 ### 2.7 Consistency / tradeoff view
 
 ```mermaid
-quadrantChart
-  title Design posture
-  x-axis Low coordination --> High coordination
-  y-axis Soft / approximate cap --> Hard global cap
-  quadrant-1 Central limiter
-  quadrant-2 Idealized strict + cheap
-  quadrant-3 Sticky local only
-  quadrant-4 gossip-limit
-  gossip-limit: [0.35, 0.35]
-  Redis central: [0.85, 0.88]
-  Sticky local: [0.15, 0.25]
+flowchart TB
+  subgraph HARD["Harder global cap"]
+    REDIS["Redis / central counter\nhigh coordination"]
+  end
+
+  subgraph SOFT["Softer / approximate cap"]
+    STICKY["Sticky local limits\nlow coordination"]
+    GOSSIP["gossip-limit\nmedium coordination"]
+  end
+
+  STICKY --- GOSSIP
+  GOSSIP --- REDIS
 ```
 
 ---
@@ -210,120 +174,104 @@ quadrantChart
 
 ### 3.1 Module map (seams)
 
-Deep modules hide estimate/gossip/freshness. Shallow facade wires them.
-
 ```mermaid
 flowchart TB
-  subgraph Adapters["Optional adapters"]
-    HTTP[api.ts HTTP]
-    DEMO[scripts/demo.ts]
-    TEST[tests/*]
+  subgraph ADAPTERS["Adapters"]
+    DEMO["scripts/demo.ts"]
+    TEST["tests"]
+    HTTP["api.ts optional"]
   end
 
-  subgraph Facade["cluster.ts"]
-    CL[Cluster]
+  subgraph FACADE["Facade"]
+    CL["cluster.ts"]
   end
 
-  subgraph Core["Deep core"]
-    NODE[node.ts — Node]
-    NET[network.ts — Network]
-    OR[oracle.ts — Oracle]
+  subgraph CORE["Deep core"]
+    NODE["node.ts"]
+    NET["network.ts"]
+    OR["oracle.ts"]
   end
 
   DEMO --> CL
   TEST --> CL
-  TEST --> NET
   TEST --> NODE
+  TEST --> NET
   HTTP -.-> CL
-
   CL --> NODE
   CL --> NET
   CL --> OR
   NODE --> NET
-  NODE -.->|recordAllow only| OR
+  NODE -.->|"onAllow callback"| OR
 ```
 
-**Dependency rule:** `Node` must not import demo/HTTP. `Oracle` must not be read by `Node.tryAllow` logic (Cluster or Node may *call* `recordAllow` as a side effect after a true allow — implementation keeps oracle behind a narrow callback/`onAllow` so tests can omit it).
+**Dependency rule:** `Node` must not import demo/HTTP. Oracle is never **read** on the allow path — only notified after a successful allow.
 
 ### 3.2 Static structure (types)
 
 ```mermaid
 classDiagram
+  direction TB
+
   class Cluster {
-    -nodes: Map~NodeId, Node~
-    -network: Network
-    -oracle: Oracle
-    -rng: RNG
-    +init(config) Cluster
+    +init(config)
     +request(nodeId, userId) Decision
-    +tick() void
-    +partition(isolate) void
-    +heal() void
-    +kill(nodeId) void
-    +status() ClusterStatus
+    +tick()
+    +partition(isolate)
+    +heal()
+    +kill(nodeId)
+    +status()
   }
 
   class Network {
-    -edges: Set~EdgeKey~
-    -nodes: Map~NodeId, Node~
-    +linkAll(ids) void
-    +isolate(id) void
-    +heal(ids) void
-    +removeNode(id) void
+    +linkAll(ids)
+    +isolate(id)
+    +heal(ids)
+    +removeNode(id)
     +canDeliver(from, to) bool
-    +deliver(from, to, msg) void
-    +pickPeers(from, fanout, rng) NodeId[]
+    +deliver(from, to, msg)
+    +pickPeers(from, fanout, rng) ids
   }
 
   class Node {
-    +id: NodeId
-    -limit: number
-    -windowStart: WindowId
-    -local: Map~UserId, number~
-    -peerViews: Map~NodeId, PeerSnapshot~
-    -ttlTicks: number
-    -currentTick: number
+    +id
     +tryAllow(userId) Decision
     +gossipOutbound() GossipMessage
-    +ingest(msg, atTick) void
-    +onTick(tick) void
+    +ingest(msg, atTick)
+    +onTick(tick)
     +estimate(userId) number
-    +snapshotLocal() Map
   }
 
   class PeerSnapshot {
-    +from: NodeId
-    +windowStart: WindowId
-    +counts: Map~UserId, number~
-    +receivedTick: number
+    +from
+    +windowStart
+    +counts
+    +receivedTick
   }
 
   class GossipMessage {
-    +from: NodeId
-    +windowStart: WindowId
-    +counts: Map~UserId, number~
+    +from
+    +windowStart
+    +counts
   }
 
   class Oracle {
-    -allowedTotal: number
-    +recordAllow() void
+    +recordAllow()
     +getAllowedTotal() number
-    +reset() void
+    +reset()
   }
 
   class Decision {
-    +allowed: bool
-    +estimate: number
-    +local: number
-    +limit: number
+    +allowed
+    +estimate
+    +local
+    +limit
   }
 
   Cluster *-- Network
   Cluster *-- Oracle
-  Cluster o-- Node
-  Network o-- Node
-  Node *-- PeerSnapshot
-  Node ..> GossipMessage : produces/consumes
+  Cluster o-- "1..*" Node
+  Node *-- "0..*" PeerSnapshot
+  Node ..> GossipMessage : produces
   Cluster ..> Decision : returns
 ```
 
@@ -331,20 +279,24 @@ classDiagram
 
 ```mermaid
 erDiagram
-  NODE ||--o{ LOCAL_COUNT : holds
-  NODE ||--o{ PEER_VIEW : caches
-  PEER_VIEW ||--o{ REMOTE_COUNT : contains
   CLUSTER ||--|{ NODE : manages
   CLUSTER ||--|| NETWORK : owns
   CLUSTER ||--|| ORACLE : owns
-  NETWORK ||--o{ EDGE : permits
+  NODE ||--o{ LOCAL_COUNT : has
+  NODE ||--o{ PEER_VIEW : caches
+  PEER_VIEW ||--o{ REMOTE_COUNT : has
+  NETWORK ||--o{ EDGE : has
+
+  CLUSTER {
+    int limit
+    int fanout
+    int ttlTicks
+  }
 
   NODE {
     string id PK
-    int limit
     string windowStart
     int currentTick
-    int ttlTicks
   }
 
   LOCAL_COUNT {
@@ -366,11 +318,15 @@ erDiagram
   EDGE {
     string fromId
     string toId
-    bool up
+    boolean up
   }
 
   ORACLE {
     int allowedTotal
+  }
+
+  NETWORK {
+    string note
   }
 ```
 
@@ -378,21 +334,14 @@ erDiagram
 
 ```mermaid
 flowchart TD
-  Start([tryAllow userId]) --> Roll{window expired?}
-  Roll -->|yes| Clear[clear local + drop old peerViews<br/>bump windowStart]
+  Start(["tryAllow userId"]) --> Roll{"window expired?"}
+  Roll -->|yes| Clear["clear local, drop old views, bump window"]
   Roll -->|no| Est
-  Clear --> Est[estimate = local userId]
-  Est --> Loop[for each peerView]
-  Loop --> Fresh{same window AND<br/>currentTick - receivedTick ≤ ttlTicks?}
-  Fresh -->|yes| Add[estimate += peer.counts userId]
-  Fresh -->|no| Skip[ignore stale/wrong window]
-  Add --> Loop
-  Skip --> Loop
-  Loop --> Cmp{estimate < limit?}
-  Cmp -->|yes| Inc[local userId ++= 1]
-  Inc --> Or[onAllow / oracle.recordAllow]
-  Or --> OK([allowed true])
-  Cmp -->|no| NO([allowed false])
+  Clear --> Est["estimate = local + sum of fresh peer counts"]
+  Est --> Cmp{"estimate < limit?"}
+  Cmp -->|yes| Inc["local += 1 then onAllow"]
+  Inc --> OK(["allowed true"])
+  Cmp -->|no| NO(["allowed false"])
 ```
 
 ### 3.5 Gossip tick (LLD sequence)
@@ -402,28 +351,24 @@ sequenceDiagram
   autonumber
   participant C as Cluster
   participant Net as Network
-  participant A as Node A
-  participant B as Node B
-  participant D as Node D
+  participant A as NodeA
+  participant B as NodeB
+  participant D as NodeD
 
-  C->>C: currentTick++
-  C->>A: onTick(currentTick)
-  C->>B: onTick(currentTick)
-  C->>D: onTick(currentTick)
+  C->>C: currentTick plus plus
+  C->>A: onTick
+  C->>B: onTick
+  C->>D: onTick
 
-  loop each live node S
-    C->>S: msg = gossipOutbound()
-    C->>Net: peers = pickPeers(S, fanout=2, rng)
-    loop for p in peers
-      alt canDeliver(S → p)
-        Net->>Net: deliver(S, p, msg)
-        Net->>p: ingest(msg, currentTick)
-        p->>p: peerViews[S] = snapshot
-      else edge down or dead
-        Net-->>C: drop
-      end
-    end
-  end
+  C->>A: gossipOutbound
+  C->>Net: pickPeers A fanout 2
+  Net-->>C: e.g. B and D
+  C->>Net: deliver A to B
+  Net->>B: ingest
+  C->>Net: deliver A to D
+  Net->>D: ingest
+
+  Note over C,D: Repeat outbound for B and D
 ```
 
 ### 3.6 Partition / heal / kill (LLD)
@@ -431,44 +376,34 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> FullMesh
-
-  FullMesh --> Partitioned: partition(isolate n3)
-  Partitioned --> FullMesh: heal()
-
-  FullMesh --> NodeLost: kill(nX)
-  Partitioned --> NodeLost: kill(nX)
-
-  NodeLost --> FullMesh: heal() + only among remaining\n(optional re-init peers)
-
-  note right of Partitioned
-    Edges to isolated node down.
-    Gossip drops; estimates diverge.
-  end note
-
-  note right of NodeLost
-    Node removed from map.
-    PeerViews expire via TTL ticks.
-  end note
+  FullMesh --> Partitioned: partition isolate
+  Partitioned --> FullMesh: heal
+  FullMesh --> NodeLost: kill
+  Partitioned --> NodeLost: kill
+  NodeLost --> FullMesh: heal remaining
 ```
 
 ```mermaid
 flowchart LR
-  subgraph partition_op
-    P1[Record isolated id]
-    P2[Network: remove edges<br/>n3↔*]
+  subgraph P["partition"]
+    direction TB
+    P1["mark isolated id"]
+    P2["drop edges to id"]
     P1 --> P2
   end
 
-  subgraph heal_op
-    H1[Clear isolation]
-    H2[Network: linkAll live ids]
+  subgraph H["heal"]
+    direction TB
+    H1["clear isolation"]
+    H2["linkAll live ids"]
     H1 --> H2
   end
 
-  subgraph kill_op
-    K1[nodes.delete id]
-    K2[Network.removeNode]
-    K3[Others keep last snapshot<br/>until TTL]
+  subgraph K["kill"]
+    direction TB
+    K1["delete node"]
+    K2["remove from network"]
+    K3["peers expire via TTL"]
     K1 --> K2 --> K3
   end
 ```
@@ -478,78 +413,56 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
   [*] --> ActiveWindow
-  ActiveWindow --> ActiveWindow: tryAllow / gossip same window
-  ActiveWindow --> Rollover: now - start ≥ windowMs\nOR logical window bump
-  Rollover --> ActiveWindow: local cleared\nstale other-window views dropped
+  ActiveWindow --> ActiveWindow: same window ops
+  ActiveWindow --> Rollover: window elapsed or bump
+  Rollover --> ActiveWindow: local cleared
 ```
-
-*MVP may use logical windows advanced by demo/tests instead of wall clock for determinism.*
 
 ### 3.8 Oracle seam (critical)
 
 ```mermaid
 flowchart TB
-  subgraph AllowPath["Allow path — pure decision + local mut"]
-    TA[tryAllow]
-    EST[estimate]
-    DEC{allow?}
-    LOC[local++]
-    TA --> EST --> DEC -->|yes| LOC
-    DEC -->|no| DENY[return false]
+  subgraph ALLOW["Allow path"]
+    direction TB
+    TA["tryAllow"]
+    EST["estimate"]
+    DEC{"allow?"}
+    LOC["local plus plus"]
+    DENY["return false"]
+    TA --> EST --> DEC
+    DEC -->|yes| LOC
+    DEC -->|no| DENY
   end
 
-  subgraph Telemetry["Side channel"]
-    CB[onAllow callback]
-    OR[Oracle.allowedTotal++]
-    CB --> OR
+  subgraph TELE["Telemetry side channel"]
+    CB["onAllow callback"]
+    ORC["Oracle allowedTotal plus plus"]
+    CB --> ORC
   end
 
-  LOC -.->|after commit allow| CB
-
-  style OR fill:#333,color:#fff
-  style EST fill:#225,color:#fff
+  LOC -.->|"after allow only"| CB
 ```
 
-**Invariant:** no arrow from `Oracle` into `estimate` / `DEC`.
+**Invariant:** no data flows from Oracle into estimate or the allow decision.
 
 ### 3.9 Verify architecture
 
 ```mermaid
 flowchart TB
-  V[npm run verify] --> T[vitest]
-  V --> D[tsx scripts/demo.ts]
+  V["npm run verify"]
+  V --> T["vitest"]
+  V --> D["tsx scripts/demo.ts"]
 
-  subgraph Tests
-    T1[local cap N=1]
-    T2[no leak pre-gossip]
-    T3[stale after kill+TTL]
-  end
+  T --> T1["local cap N=1"]
+  T --> T2["no leak pre-gossip"]
+  T --> T3["stale after kill plus TTL"]
 
-  subgraph Demo
-    D1[mesh load fixed]
-    D2[partition load fixed]
-    D3{allowed_P > allowed_M ?}
-    D4[print table + locals]
-  end
-
-  T --> T1 & T2 & T3
-  D --> D1 --> D2 --> D3
-  D3 -->|yes| D4
-  D3 -->|no| Fail[exit 1]
+  D --> D1["mesh fixed load"]
+  D1 --> D2["partition fixed load"]
+  D2 --> D3{"allowed_P greater than allowed_M?"}
+  D3 -->|yes| D4["print table"]
+  D3 -->|no| FAIL["exit 1"]
 ```
-
-### 3.10 File ↔ responsibility
-
-| File | Responsibility | Depth |
-|------|----------------|-------|
-| `src/network.ts` | Edges, deliver/drop, peer pick | Deep on delivery rules |
-| `src/node.ts` | Window, local, peerViews, estimate, allow, ingest | **Deepest** domain module |
-| `src/oracle.ts` | Allow counter only | Thin by design |
-| `src/cluster.ts` | Wire nodes+network+oracle; tick; failure ops | Facade |
-| `src/index.ts` | Public exports | Thin |
-| `src/api.ts` | Optional HTTP adapter | Optional adapter |
-| `scripts/demo.ts` | Fixed load, table, assert | Adapter |
-| `tests/*.test.ts` | Kill-gates | Consumer of interfaces |
 
 ---
 
@@ -559,16 +472,15 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-  participant L as Demo load
+  participant L as Demo
   participant C as Cluster
-  Note over L,C: limit=10, 3 nodes, tick every request
-  loop 30 round-robin requests
-    L->>C: request(ni, u1)
-    C-->>L: allow/deny
-    L->>C: tick()
+  Note over L,C: limit 10, 3 nodes, tick each request
+  loop 30 round robin requests
+    L->>C: request
+    C-->>L: allow or deny
+    L->>C: tick
   end
-  L->>C: oracle + status
-  Note over L: allowed_mesh often in (10, 10+ε]
+  L->>C: read oracle and status
 ```
 
 ### 4.2 Partition over-allow
@@ -577,12 +489,12 @@ sequenceDiagram
 sequenceDiagram
   participant L as Demo
   participant C as Cluster
-  L->>C: init + heal baseline
-  L->>C: partition(isolate n3)
-  loop same 30 RR requests + ticks
-    L->>C: request / tick
+  L->>C: init mesh
+  L->>C: partition isolate n3
+  loop same 30 requests and ticks
+    L->>C: request and tick
   end
-  L->>L: assert allowed_partition > allowed_mesh
+  L->>L: assert partition allows more than mesh
 ```
 
 ### 4.3 Kill and stale
@@ -592,15 +504,14 @@ sequenceDiagram
   participant T as Test
   participant C as Cluster
   participant N1 as n1
-  participant N2 as n2
 
-  T->>C: allow several on n2 (local high)
-  T->>C: tick until n1 has peerView n2
-  T->>C: kill(n2)
-  loop ttlTicks=3
-    T->>C: tick()
+  T->>C: allows on n2
+  T->>C: tick until n1 sees n2
+  T->>C: kill n2
+  loop TTL 3 ticks
+    T->>C: tick
   end
-  T->>N1: estimate(u)
+  T->>N1: estimate user
   Note over N1: n2 counts excluded
 ```
 
@@ -609,18 +520,15 @@ sequenceDiagram
 ## 5. Threats to correctness (design-level)
 
 ```mermaid
-flowchart TB
-  subgraph Mitigated
-    G1[Shared global Map] -->|prevented by| P1[Node-private state + Network only path]
-    G2[Oracle steers allow] -->|prevented by| P2[onAllow one-way seam]
-    G3[Flaky exact global assert] -->|prevented by| P3[Behavioral asserts only]
-  end
-
-  subgraph Accepted
-    A1[Overshoot between ticks]
-    A2[Partition over-allow]
-    A3[Fanout misses delay convergence]
-  end
+flowchart TD
+  G1["Risk: shared global Map"] --> P1["Mitigated: private Node state + Network path"]
+  P1 --> G2["Risk: oracle steers allow"]
+  G2 --> P2["Mitigated: onAllow one-way only"]
+  P2 --> G3["Risk: exact global assert"]
+  G3 --> P3["Mitigated: behavioral asserts"]
+  P3 --> A1["Accepted: overshoot between ticks"]
+  A1 --> A2["Accepted: partition over-allow"]
+  A2 --> A3["Accepted: fanout delay"]
 ```
 
 ---
@@ -629,45 +537,28 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  CORE[Node + Network semantics]
-  CORE -.->|adapter| HTTP[HTTP / JSON API]
-  CORE -.->|adapter| REAL[Real transport gRPC/UDP]
-  CORE -.->|adapter| PROM[Metrics export]
+  CORE["Node + Network semantics"]
+  CORE -.-> HTTP["HTTP JSON API"]
+  CORE -.-> REAL["Real transport"]
+  CORE -.-> PROM["Metrics export"]
 ```
-
-Real transport would re-implement `Network.deliver` only if the `Node` ingest/allow interface stays stable — hypothetical second adapter; MVP has one in-process network.
 
 ---
 
 ## 7. Diagram index
 
-> GitHub/markdown Mermaid is fixed-size and awkward for large diagrams. Use **[architecture-viewer.html](./architecture-viewer.html)** to scroll, drag-pan, wheel-zoom, fit, and fullscreen each diagram.
+> Prefer **[architecture-viewer.html](./architecture-viewer.html)** for pan, zoom, fit, and fullscreen. Diagrams are simplified for reliable Mermaid layout (no C4 / mindmap / quadrantChart).
 
 | § | Diagram | Level |
 |---|---------|-------|
-| 2.1 | System context | HLD |
-| 2.2 | Logical fleet | HLD |
-| 2.3 | Deployment honesty | HLD |
-| 2.4 | Capability mindmap | HLD |
-| 2.5 | Request + gossip split | HLD |
-| 2.6 | Partition | HLD |
-| 2.7 | Tradeoff quadrant | HLD |
-| 3.1 | Module map | LLD |
-| 3.2 | Class diagram | LLD |
-| 3.3 | Data model | LLD |
-| 3.4 | Estimate flowchart | LLD |
-| 3.5 | Gossip tick sequence | LLD |
-| 3.6 | Failure state machine | LLD |
-| 3.7 | Window lifecycle | LLD |
-| 3.8 | Oracle seam | LLD |
-| 3.9 | Verify pipeline | LLD |
-| 4.x | Scenario sequences | LLD |
+| 2.1–2.7 | Context, fleet, deploy, caps, sequences, partition, tradeoffs | HLD |
+| 3.1–3.9 | Modules, types, data, algorithms, verify | LLD |
+| 4.x | Scenarios | LLD |
+| 5–6 | Threats, future | LLD |
 
 ---
 
 ## 8. Implementation mapping checklist
-
-When coding, map 1:1:
 
 - [ ] `Network.canDeliver` / `deliver` — only counter movement path  
 - [ ] `Node.tryAllow` — estimate algorithm §3.4  
