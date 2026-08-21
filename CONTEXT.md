@@ -17,7 +17,7 @@
 | **Heal** | Restore full mesh among live nodes |
 | **Kill** | Remove node; others expire its data via TTL |
 | **Oracle** | Telemetry counter of allows; never inputs to estimate |
-| **Overshoot** | `max(0, allowedTotal - limit)` under a scenario |
+| **Overshoot** | `Σ_u max(0, allows_u − L)` (per-user sum); also max/p95 across users |
 | **Allow path** | tryAllow → decide → maybe commit; gossip never reads oracle |
 | **Limiter** | Admit seam: `tryAllow(nodeId, userId) → Decision` |
 | **GossipLimiter** | Adapter: Cluster request path behind Limiter |
@@ -30,6 +30,8 @@
 | **Edge** | Gateway that receives LB traffic; gossip admits locally; central only forwards count to store |
 | **Dual-pane compare** | Left gossip / right central; identical LoadEvents; separate meters + Δ |
 | **EventScheduler** | Owns the shared LoadEvent stream for fair compare (server-side live) |
+| **Bench matrix** | mesh-uniform, mesh-hot, part-heal, store-down, slow-store — same params both paths |
+| **PathStats** | Telemetry allows/denies/latency/overshoot per path (never on allow decision) |
 
 ## Architecture vocabulary (seams)
 
