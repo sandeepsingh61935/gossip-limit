@@ -14,32 +14,55 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 12px; }
-    body { display: grid; grid-template-rows: auto auto auto auto minmax(0,1fr) auto minmax(120px,28vh); height: 100dvh; overflow: hidden; }
+    body {
+      display: grid;
+      grid-template-rows: auto auto auto auto auto minmax(160px,1fr) minmax(140px,30vh);
+      height: 100dvh; overflow: hidden;
+    }
     .banner {
       background: #1a1020; border-bottom: 2px solid var(--line); color: var(--near);
       padding: .25rem .65rem; font-size: 10px; letter-spacing: .02em;
     }
     .params {
       display: flex; flex-wrap: wrap; gap: .35rem .55rem; align-items: center;
-      padding: .3rem .65rem; background: #1a1424; border-bottom: 2px solid var(--line);
+      padding: .35rem .65rem; background: #1a1424; border-bottom: 2px solid var(--line);
       font-size: 11px;
     }
-    .params label { color: var(--dim); display: flex; align-items: center; gap: .25rem; }
+    .params label { color: var(--dim); display: flex; align-items: center; gap: .25rem; font-weight: 600; }
     .params input, .params select {
       font: inherit; background: #0c0a12; color: var(--ink);
-      border: 2px solid var(--line); padding: .15rem .3rem; width: 4.5rem;
+      border: 2px solid var(--line); padding: .2rem .35rem; width: 5rem;
     }
-    .score {
+    .params .hint { color: var(--dim); font-size: 10px; }
+    button.primary {
+      background: #2a4050; border-color: var(--g); color: var(--g);
+      padding: .35rem .7rem; font-size: 12px;
+    }
+    button.primary:hover { background: #355a60; }
+    .overstrip {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px;
+      background: var(--line); border-bottom: 3px solid var(--bad);
+    }
+    .overstrip > div { background: #1c1420; padding: .35rem .45rem; }
+    .overstrip .k { color: var(--near); font-size: 9px; text-transform: uppercase; font-weight: 700; }
+    .overstrip .v { font-family: var(--px); font-size: 1.15rem; font-weight: 700; }
+    .scorecards {
       display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px;
-      background: var(--line); border-bottom: 3px solid var(--line); max-height: 28vh; overflow: auto;
+      background: var(--line); border-bottom: 3px solid var(--line);
+      max-height: 34vh; min-height: 7rem; overflow: auto;
     }
-    .score > div { background: var(--panel); padding: .35rem .45rem; min-width: 0; }
-    .score h3 { font-family: var(--px); font-size: .85rem; margin-bottom: .25rem; }
-    .score.g h3 { color: var(--g); }
-    .score.c h3 { color: var(--c); }
-    .score.d h3 { color: var(--ink); }
-    .score table { font-size: 10px; }
-    .score .foot { color: var(--dim); font-size: 9px; margin-top: .3rem; line-height: 1.35; }
+    .scorecards > section { background: var(--panel); padding: .4rem .5rem; min-width: 0; }
+    .scorecards h3 { font-family: var(--px); font-size: .9rem; margin-bottom: .3rem; }
+    .scorecards section.g h3 { color: var(--g); }
+    .scorecards section.c h3 { color: var(--c); }
+    .scorecards section.d h3 { color: var(--ink); }
+    .scorecards table { font-size: 10px; width: 100%; }
+    .scorecards .foot { color: var(--dim); font-size: 9px; margin-top: .3rem; line-height: 1.35; }
+    .scorecards .empty { color: var(--dim); padding: .5rem 0; }
+    @media (max-width: 960px) {
+      .scorecards { grid-template-columns: 1fr; max-height: 40vh; }
+      .overstrip { grid-template-columns: repeat(3, 1fr); }
+    }
     tr.ascend td { animation: ascend .4s ease; }
     @keyframes ascend { from { background: #3a2850; } to { background: transparent; } }
     @media (prefers-reduced-motion: reduce) { tr.ascend td { animation: none; } }
@@ -158,19 +181,19 @@
     <button type="button" id="b-kill">kill n2</button>
     <button type="button" id="b-store" class="on">store up</button>
     <span class="sep"></span>
-    <button type="button" id="b-bench">run bench</button>
+    <button type="button" class="primary" id="b-bench">▶ run bench</button>
     <span class="badge" id="be-badge">backend <b id="backend">…</b></span>
     <span class="badge" id="err"></span>
   </header>
 
   <div class="banner" id="banner">
     Identical synthetic load · in-process sim · not prod RTT/cost ·
-    overshoot = Σ max(0, allows_u − L) · central edge-invariant (coupled events for fairness)
+    <b>overshoot = Σ max(0, allows_u − L)</b> · central edge-invariant (coupled events for fairness)
   </div>
 
   <div class="params">
-    <label>L <input id="p-lim" type="number" min="1" value="10" /></label>
-    <label>N <input id="p-n" type="number" min="10" value="200" /></label>
+    <label title="Per-user quota limit L">limit L <input id="p-lim" type="number" min="1" value="10" /></label>
+    <label title="Bench request count">bench N <input id="p-n" type="number" min="10" value="80" /></label>
     <label>seed <input id="p-seed" type="text" value="0x90551b" style="width:6rem" /></label>
     <label>LB
       <select id="p-lb" style="width:5.5rem">
@@ -179,26 +202,35 @@
         <option value="sticky">sticky</option>
       </select>
     </label>
-    <span class="badge">apply on Reset / Bench only</span>
+    <button type="button" class="primary" id="b-bench2">▶ run bench</button>
+    <span class="hint">overshoot uses L · same params both paths · freeze until Reset/Bench</span>
+  </div>
+
+  <div class="overstrip" id="overstrip" title="Per-user overshoot Σ max(0, allows_u − L)">
+    <div><div class="k">gossip overshoot (run)</div><div class="v hi" id="d-gor">0</div></div>
+    <div><div class="k">central overshoot (run)</div><div class="v gold" id="d-cor">0</div></div>
+    <div><div class="k">Δ overshoot g−c</div><div class="v" id="d-do">0</div></div>
+    <div><div class="k">gossip overshoot (window)</div><div class="v" id="d-gow">0</div></div>
+    <div><div class="k">central overshoot (window)</div><div class="v" id="d-cow">0</div></div>
+    <div><div class="k">limit L</div><div class="v gold" id="d-lim">10</div></div>
   </div>
 
   <div class="delta">
     <div><div class="k">req/s</div><div class="v" id="d-rps">0</div></div>
     <div><div class="k">g allow/s</div><div class="v ok" id="d-gas">0</div></div>
     <div><div class="k">c allow/s</div><div class="v gold" id="d-cas">0</div></div>
-    <div><div class="k">g over run</div><div class="v hi" id="d-gor">0</div></div>
-    <div><div class="k">c over run</div><div class="v" id="d-cor">0</div></div>
-    <div><div class="k">Δ over run</div><div class="v" id="d-do">0</div></div>
-    <div><div class="k">g over win</div><div class="v" id="d-gow">0</div></div>
-    <div><div class="k">c over win</div><div class="v" id="d-cow">0</div></div>
+    <div><div class="k">g deny/s</div><div class="v hi" id="d-gds">0</div></div>
+    <div><div class="k">c deny/s</div><div class="v hi" id="d-cds">0</div></div>
+    <div><div class="k">Δ allowed g−c</div><div class="v" id="d-da">0</div></div>
     <div><div class="k">users live</div><div class="v" id="d-u">0</div></div>
-    <div><div class="k">limit</div><div class="v gold" id="d-lim">10</div></div>
+    <div><div class="k">g over max</div><div class="v hi" id="d-gom">0</div></div>
+    <div><div class="k">c over max</div><div class="v" id="d-com">0</div></div>
   </div>
 
-  <div class="score" id="scorecards">
-    <div class="score g"><h3>Gossip scorecard</h3><div id="sc-g" class="badge">run bench →</div></div>
-    <div class="score c"><h3>Central scorecard</h3><div id="sc-c" class="badge">run bench →</div></div>
-    <div class="score d"><h3>Δ comparative</h3><div id="sc-d" class="badge">same params both paths</div></div>
+  <div class="scorecards" id="scorecards">
+    <section class="g"><h3>Gossip scorecard</h3><div id="sc-g" class="empty">Click <b>run bench</b> for comparative analysis (mesh, hot-key, partition-heal, store-down, slow-store).</div></section>
+    <section class="c"><h3>Central scorecard</h3><div id="sc-c" class="empty">Same N / L / seed / LB as gossip. Overshoot columns = Σ max(0,a_u−L).</div></section>
+    <section class="d"><h3>Δ comparative</h3><div id="sc-d" class="empty">Δ = gossip − central for allow, overshoot, deny%.</div></section>
   </div>
 
   <div class="stage">
@@ -618,14 +650,27 @@
     $("d-rps").textContent = String(r.reqPerSec||0);
     $("d-gas").textContent = String(r.gossipAllowPerSec||0);
     $("d-cas").textContent = String(r.centralAllowPerSec||0);
+    if ($("d-gds")) $("d-gds").textContent = String(r.gossipDenyPerSec||0);
+    if ($("d-cds")) $("d-cds").textContent = String(r.centralDenyPerSec||0);
+    if ($("d-da")) {
+      $("d-da").textContent = String(s.delta?.allowed ?? 0);
+      $("d-da").className = "v" + ((s.delta?.allowed||0)>0 ? " hi" : " ok");
+    }
     const os = s.overshoot || {};
-    $("d-gor").textContent = String(os.run?.gossip ?? s.gossip?.overshootSum ?? 0);
-    $("d-cor").textContent = String(os.run?.central ?? s.central?.overshootSum ?? 0);
-    $("d-do").textContent = String(os.run?.delta ?? s.delta?.overshoot ?? 0);
-    $("d-do").className = "v" + ((os.run?.delta||0)>0 ? " hi" : " ok");
+    const gor = os.run?.gossip ?? s.gossip?.overshootSum ?? 0;
+    const cor = os.run?.central ?? s.central?.overshootSum ?? 0;
+    const dod = os.run?.delta ?? (gor - cor);
+    $("d-gor").textContent = String(gor);
+    $("d-cor").textContent = String(cor);
+    $("d-do").textContent = String(dod);
+    $("d-do").className = "v" + (dod>0 ? " hi" : " ok");
     $("d-gow").textContent = String(os.window?.gossip ?? 0);
     $("d-cow").textContent = String(os.window?.central ?? 0);
+    if ($("d-gom")) $("d-gom").textContent = String(os.gossipMax ?? s.gossip?.overshootMax ?? 0);
+    if ($("d-com")) $("d-com").textContent = String(os.centralMax ?? s.central?.overshootMax ?? 0);
     $("d-u").textContent = String((s.users||[]).filter(u=>u.slot>=0).length);
+    $("d-gor").className = "v" + (gor>0 ? " hi" : "");
+    $("d-cor").className = "v" + (cor>0 ? " hi" : " gold");
     // LB pick distribution in gossip status line
     if (s.lb?.perNode) {
       const parts = Object.entries(s.lb.perNode).map(([k,v]) => k+":"+v).join(" ");
@@ -782,22 +827,50 @@
       `<div class="foot">${(data.footnotes||[]).join(" · ")}<br/>seed=${data.params?.seed} N=${data.params?.requests} L=${data.params?.limit} LB=${data.params?.lbPolicy} · ${data.disclaimer||""}</div>`;
   }
 
-  $("b-bench").onclick = async () => {
+  async function runBench() {
     running = false;
-    await api("/api/live/stop", {});
-    $("err").textContent = "bench running…";
+    try { await api("/api/live/stop", {}); } catch (_) {}
+    const p = params();
+    $("err").textContent = `bench running N=${p.requests} L=${p.limit}…`;
+    $("sc-g").innerHTML = `<div class="empty">Running matrix…</div>`;
+    $("sc-c").innerHTML = `<div class="empty">Running matrix…</div>`;
+    $("sc-d").innerHTML = `<div class="empty">Running matrix…</div>`;
     $("b-bench").disabled = true;
+    if ($("b-bench2")) $("b-bench2").disabled = true;
+    document.getElementById("scorecards")?.scrollIntoView({ block: "nearest" });
     try {
-      const data = await api("/api/bench", params());
+      const data = await api("/api/bench", p);
       renderBench(data);
-      await refresh();
-      $("err").textContent = `bench done (${data.backend})`;
+      // show bench overshoot totals in strip from first scenarios aggregate
+      let gOver = 0, cOver = 0;
+      for (const s of data.scenarios || []) {
+        gOver += s.gossip?.overshootSum || 0;
+        cOver += s.central?.overshootSum || 0;
+      }
+      // prefer part-heal row as the story number
+      const ph = (data.scenarios || []).find(s => s.id === "part-heal");
+      if (ph) {
+        $("d-gor").textContent = String(ph.gossip.overshootSum);
+        $("d-cor").textContent = String(ph.central.overshootSum);
+        $("d-do").textContent = String(ph.delta.overshootSum);
+        $("d-do").className = "v" + (ph.delta.overshootSum > 0 ? " hi" : " ok");
+        $("d-gor").className = "v hi";
+        if ($("d-gom")) $("d-gom").textContent = String(ph.gossip.overshootMax);
+        if ($("d-com")) $("d-com").textContent = String(ph.central.overshootMax);
+      }
+      $("d-lim").textContent = String(p.limit);
+      $("err").textContent = `bench done (${data.backend}) · part-heal gOver=${ph?.gossip?.overshootSum ?? "—"}`;
     } catch (e) {
-      $("err").textContent = e.message;
+      console.error(e);
+      $("err").textContent = "bench failed: " + (e.message || e);
+      $("sc-g").innerHTML = `<div class="empty hi">${e.message || e}</div>`;
     } finally {
       $("b-bench").disabled = false;
+      if ($("b-bench2")) $("b-bench2").disabled = false;
     }
-  };
+  }
+  $("b-bench").onclick = () => { void runBench(); };
+  if ($("b-bench2")) $("b-bench2").onclick = () => { void runBench(); };
 
   refresh();
   requestAnimationFrame(tickAnim);

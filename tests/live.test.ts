@@ -36,7 +36,7 @@ describe("LiveWorld", () => {
     expect(snap.backend).toBe("memory");
     expect(snap.users.length).toBeGreaterThan(0);
     expect(snap.rates.reqPerSec).toBeGreaterThanOrEqual(0);
-    // central never exceeds limit while store up
-    expect(snap.central.allowed).toBeLessThanOrEqual(5 * snap.users.length + 5);
+    // per-user overshoot stays 0 on central while store up
+    expect(snap.central.overshootSum ?? snap.overshoot?.run?.central ?? 0).toBe(0);
   });
 });

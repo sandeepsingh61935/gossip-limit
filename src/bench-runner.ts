@@ -241,7 +241,15 @@ export async function runScenario(
   return {
     id,
     ...labels[id],
-    params,
+    // never embed CounterStore (Redis client) in JSON responses
+    params: {
+      limit: params.limit,
+      nodes: params.nodes,
+      requests: params.requests,
+      seed: params.seed,
+      lbPolicy: params.lbPolicy,
+      users: params.users,
+    },
     backend: delayStore.backend,
     storeDelayMs: delayMs,
     events: gStats.allowed + gStats.denied,

@@ -67,6 +67,7 @@ async function staticFile(res: ServerResponse, urlPath: string): Promise<void> {
     const buf = await readFile(full);
     res.writeHead(200, {
       "content-type": MIME[extname(full)] ?? "application/octet-stream",
+      "cache-control": "no-store",
     });
     res.end(buf);
   } catch {
