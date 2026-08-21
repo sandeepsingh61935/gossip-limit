@@ -26,29 +26,38 @@
       --px: "Pixelify Sans", var(--font);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; background: var(--bg); color: var(--ink); }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      overflow: hidden; /* page chrome owns scroll regions */
+    }
     body {
       font-family: var(--font);
       font-size: 12px;
       display: grid;
-      grid-template-rows: auto minmax(200px, 1fr) auto auto;
-      min-height: 100%;
-      min-height: 100dvh;
+      /* toolbar | stage | meters | drawer — stage is the only flex grow */
+      grid-template-rows: auto minmax(0, 1fr) auto minmax(120px, 28vh);
+      height: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
     }
-    .bar {
+    .toolbar {
       display: flex; flex-wrap: wrap; align-items: center;
       gap: 0.35rem 0.45rem;
-      padding: 0.45rem 0.7rem;
+      padding: 0.4rem 0.65rem;
       background: var(--panel);
       border-bottom: 3px solid var(--line);
+      flex-shrink: 0;
+      z-index: 2;
     }
-    .bar h1 {
+    .toolbar h1 {
       font-family: var(--px);
       font-size: 1.1rem;
       font-weight: 700;
       margin-right: 0.35rem;
     }
-    .bar h1 em { font-style: normal; color: var(--wire); }
+    .toolbar h1 em { font-style: normal; color: var(--wire); }
     .sep { width: 3px; height: 1.1rem; background: var(--line); margin: 0 0.1rem; }
     button, select {
       font-family: var(--font);
@@ -74,30 +83,42 @@
 
     #wrap {
       position: relative;
-      min-height: 0;
-      display: grid;
-      place-items: center;
+      min-height: 0; /* critical: allow grid child to shrink */
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       background: #100c16;
-      overflow: auto;
+      overflow: hidden; /* sim stays in its lane */
+      z-index: 0;
+      padding: 0.5rem;
     }
     canvas#c {
-      width: min(1100px, 100%);
+      /* fit stage box, keep pixel aspect, never spill into meters/drawer */
+      width: auto;
       height: auto;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       border: 3px solid var(--line);
       background: #0c0a12;
-      box-shadow: 6px 6px 0 #08060c;
+      box-shadow: 4px 4px 0 #08060c;
       cursor: crosshair;
+      flex: 0 1 auto;
     }
 
     /* live meters */
     .meters {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
       gap: 2px;
       background: var(--line);
       border-top: 3px solid var(--line);
+      flex-shrink: 0;
+      z-index: 2;
+      position: relative;
     }
     .meters > div {
       background: var(--panel);
@@ -124,14 +145,17 @@
     .meters .v.gold { color: var(--allow); }
     .meters .v.cool { color: var(--cool); }
 
-    /* bottom drawer: status + matrix */
+    /* bottom drawer: status + matrix — own grid row, scrolls inside */
     .drawer {
       background: var(--panel);
       border-top: 3px solid var(--line);
-      max-height: min(38vh, 320px);
       display: grid;
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
       min-height: 0;
+      max-height: 100%;
+      overflow: hidden;
+      z-index: 2;
+      position: relative;
     }
     .drawer-head {
       display: flex;
@@ -191,7 +215,8 @@
     table.matrix .st.ok { color: var(--wire); }
     table.matrix .st.cool { color: var(--cool); }
     table.matrix .st.lim { color: var(--deny); }
-    table.matrix .bar {
+    /* NOT class "bar" — that was the toolbar and blew up table layout */
+    table.matrix .coolbar {
       display: inline-block;
       width: 36px;
       height: 6px;
@@ -200,7 +225,7 @@
       vertical-align: middle;
       margin-left: 0.25rem;
     }
-    table.matrix .bar > i {
+    table.matrix .coolbar > i {
       display: block;
       height: 100%;
       background: var(--cool);
@@ -212,13 +237,17 @@
     }
 
     @media (max-width: 700px) {
-      .bar h1 { width: 100%; }
-      body { grid-template-rows: auto minmax(160px, 1fr) auto auto; }
+      .toolbar h1 { width: 100%; }
+      body { grid-template-rows: auto minmax(0, 1fr) auto minmax(100px, 32vh); }
+    }
+    @media (max-height: 700px) {
+      body { grid-template-rows: auto minmax(0, 1fr) auto minmax(96px, 26vh); }
+      .meters .v { font-size: 0.9rem; }
     }
   </style>
 </head>
 <body>
-  <div class="bar">
+  <div class="toolbar">
     <h1>gossip-<em>limit</em></h1>
     <button type="button" id="b-run">run</button>
     <button type="button" id="b-req">request</button>
@@ -852,7 +881,7 @@
       if (st.kind === "cool") {
         const pct = Math.min(100, (st.ms / c.backoffMs) * 100);
         html += '<td><span class="st cool">COOL ' + (st.ms / 1000).toFixed(1) + 's</span>';
-        html += '<span class="bar"><i style="width:' + pct + '%"></i></span></td>';
+        html += '<span class="coolbar"><i style="width:' + pct + '%"></i></span></td>';
       } else if (st.kind === "lim") {
         html += '<td><span class="st lim">LIMITED</span></td>';
       } else {
