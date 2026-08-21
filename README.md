@@ -50,8 +50,6 @@ Open the visual mesh sim in a browser:
 open docs/sim.html   # or: python -m http.server -d . 5173  →  http://localhost:5173/docs/sim.html
 ```
 
-Benchmarks measure **single-process simulation cost** only — not multi-host latency, production QPS, or Redis.
-
 ### Library surface
 
 ```ts
@@ -78,6 +76,25 @@ c.getOracleAllowedTotal();
 
 3 nodes · limit 10 · 30 round-robin requests · mesh vs isolated node · expect `allowed_partition > allowed_mesh`.
 
+## Benchmarks (in-process)
+
+Full grid + method: **[docs/bench.md](./docs/bench.md)** · re-run with `npm run bench`.
+
+These are **single-process TypeScript simulation costs** on the cluster facade. They are **not** multi-host gossip latency, **not** production edge QPS, and **not** a Redis comparison.
+
+Headline snapshot (Node v24 · linux/x64 · i5-8250U · 7 outer runs, mean):
+
+| bench | mean | ops/s |
+|-------|------|------:|
+| `request` nodes=3 users=1 | 114 ns | 8.8M |
+| `request` nodes=51 users=1000 | 196 ns | 5.1M |
+| `tick` nodes=3 users=1 | 3.5 µs | 282k |
+| `tick` nodes=51 users=1000 | **13.1 ms** | 76 |
+| `request+tick` nodes=3 users=1 rpt=1 | 3.7 µs | 270k |
+| scenario demo-mesh (30 req + ticks) | 129 µs / scenario | 7.8k |
+
+**Takeaway:** admission is cheap; **gossip `tick` dominates** as node count × populated user maps grow (fanout push clones counters).
+
 ## License
 
-MIT (or your choice once code lands).
+MIT
